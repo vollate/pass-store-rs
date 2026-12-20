@@ -84,23 +84,15 @@ function __pars_store_entries
         return
     end
 
-    # List .gpg files, stripping prefix and extension
-    find "$store_dir" -name '*.gpg' -type f 2>/dev/null | while read -l file
-        set -l entry (string replace -r "^$store_dir/?" "" -- "$file")
-        set -l entry (string replace -r '\.gpg$' '' -- "$entry")
-        # Skip .gpg-id files
-        if not string match -q '*.gpg-id*' -- "$entry"
-            echo $entry
-        end
-    end
-
-    # List directories (subfolders), excluding hidden ones and .git
-    find "$store_dir" -type d -not -name '.*' -not -path '*/.git/*' 2>/dev/null | while read -l dir
-        if test "$dir" != "$store_dir"
-            set -l entry (string replace -r "^$store_dir/?" "" -- "$dir")
-            if test -n "$entry"
-                echo "$entry/"
-            end
+    # Prune Git metadata before descending, even in nested repositories.
+    set store_dir (string replace -r '/*$' / -- "$store_dir")
+    find "$store_dir" -mindepth 1 -type d -name .git -prune -o \
+        \( -type d -o -type f -name '*.gpg' \) -print0 2>/dev/null | while read -lz path
+        set -l entry (string replace -- "$store_dir" '' "$path")
+        if test -d "$path"
+            printf '%s/\n' "$entry"
+        else
+            string replace -r '\.gpg$' '' -- "$entry"
         end
     end
 end

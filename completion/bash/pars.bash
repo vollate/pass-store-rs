@@ -28,30 +28,21 @@ _pars_store_entries() {
     # Return if the store directory doesn't exist
     [[ -d "$store_dir" ]] || return
 
-    # List .gpg files, stripping the prefix and .gpg extension
-    local entry
-    while IFS= read -r entry; do
-        entry="${entry#"$store_dir"/}"
-        entry="${entry%.gpg}"
-        COMPREPLY+=("$entry")
-    done < <(find "$store_dir" -type f -name '*.gpg' 2>/dev/null | sort)
-
-    # Also list subdirectories (strip trailing slash and prefix)
-    while IFS= read -r entry; do
-        entry="${entry#"$store_dir"/}"
-        COMPREPLY+=("$entry/")
-    done < <(find "$store_dir" -type d -not -name '.*' -not -path "$store_dir" 2>/dev/null | sort)
-
-    # Filter results by current word
-    if [[ -n "$cur" ]]; then
-        local filtered=()
-        for entry in "${COMPREPLY[@]}"; do
-            if [[ "$entry" == "$cur"* ]]; then
-                filtered+=("$entry")
-            fi
-        done
-        COMPREPLY=("${filtered[@]}")
-    fi
+    # Prune Git metadata before descending, even in nested repositories.
+    local path entry
+    store_dir="${store_dir%/}/"
+    while IFS= read -r -d '' path; do
+        entry="${path#"$store_dir"}"
+        if [[ -d "$path" ]]; then
+            entry+=/
+        else
+            entry="${entry%.gpg}"
+        fi
+        if [[ "$entry" == "$cur"* ]]; then
+            COMPREPLY+=("$entry")
+        fi
+    done < <(find "$store_dir" -mindepth 1 -type d -name .git -prune -o \
+        \( -type d -o -type f -name '*.gpg' \) -print0 2>/dev/null)
 }
 
 _pars() {

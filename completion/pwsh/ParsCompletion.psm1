@@ -11,55 +11,27 @@ function Get-PasswordStoreFiles {
         if ($env:HOME) { "$env:HOME\.password-store" } else { "$env:USERPROFILE\.password-store" }
     }
 
-    if (-not (Test-Path $storePath)) {
+    if (-not (Test-Path -LiteralPath $storePath -PathType Container)) {
         return @()
     }
 
-    $files = Get-ChildItem -Path $storePath -Recurse -File
-
-    # Convert to relative paths
-    $relativePaths = $files | ForEach-Object {
-        $_.FullName.Substring($storePath.Length + 1) -replace '\\', '/' -replace '\.gpg$', ''
-    }
-
-    # Filter out .gpg-id files
-    $relativePaths = $relativePaths | Where-Object { $_ -ne ".gpg-id" -and (-not $_.EndsWith("/.gpg-id")) }
-
-    # If a prefix is provided, filter matching paths
-    if ($prefix) {
-        $relativePaths = $relativePaths | Where-Object { $_ -like "$prefix*" }
-    }
-
-    # Generate all subdirectory paths
-    $allPaths = @()
-    $processedDirs = @{ }
-    
-    foreach ($path in $relativePaths) {
-        # Add full path
-        $allPaths += $path
-        
-        # Add all levels of parent directory paths
-        $parts = $path.Split('/')
-        if ($parts.Length -gt 1) {
-            $currentPath = ""
-            for ($i = 0; $i -lt $parts.Length - 1; $i++) {
-                if ($i -gt 0) {
-                    $currentPath += "/"
+    # Walk directories explicitly so .git is never traversed and empty folders are kept.
+    function Get-StoreEntries([string]$directory, [string]$relative = "") {
+        foreach ($item in Get-ChildItem -LiteralPath $directory -Force -ErrorAction SilentlyContinue) {
+            if ($item.PSIsContainer) {
+                if ($item.Name -eq '.git') { continue }
+                $folder = $relative + $item.Name
+                $folder
+                if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    Get-StoreEntries $item.FullName "$folder/"
                 }
-                $currentPath += $parts[$i]
-                
-                if (-not $processedDirs.ContainsKey($currentPath)) {
-                    $allPaths += $currentPath
-                    $processedDirs[$currentPath] = $true
-                }
+            } elseif ($item.Name -clike '*.gpg') {
+                $relative + $item.BaseName
             }
         }
     }
-    
-    # Remove duplicates and sort the results
-    $uniquePaths = $allPaths | Sort-Object -Unique
-    
-    return ,$uniquePaths
+
+    return ,@(Get-StoreEntries $storePath | Where-Object { $_ -like "$prefix*" } | Sort-Object -Unique)
 }
 
 function ParsCompletion {
@@ -358,6 +330,11 @@ function ParsCompletion {
         $completions = $completions | Where-Object { $_ -like "$wordToComplete*" }
     }
 
+    # An empty native result makes PowerShell complete files in the working directory.
+    if ($isCompletingPath -and -not $isCompletingRepo -and $wordToComplete -and -not $completions) {
+        return $wordToComplete
+    }
+
     # Get store path for directory check
     $storePath = if ($customRepoPath) { 
         $customRepoPath 
@@ -473,7 +450,7 @@ function ParsCompletion {
         }
         # Handle file path display
         elseif ($isCompletingPath) {
-            if (-not $item.Contains("/") -and (Test-Path "$storePath\$item") -and (Get-Item "$storePath\$item").PSIsContainer) {
+            if (Test-Path -LiteralPath "$storePath\$item" -PathType Container) {
                 $listItemText = "$item/"
                 $tooltipText = "[Directory] $item/"
             } else {

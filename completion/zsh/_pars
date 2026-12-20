@@ -33,19 +33,17 @@ _pars_store_entries() {
         return
     fi
 
-    local -a entries
-    local -a dirs
-
-    # Find .gpg files, strip prefix and .gpg extension
-    entries=($(find "$store_dir" -name '*.gpg' -type f 2>/dev/null | \
-        sed -e "s|^${store_dir}/||" -e 's|\.gpg$||' | sort))
-
-    # Find directories (for subfolder navigation)
-    dirs=($(find "$store_dir" -type d -not -name '.*' -not -path "$store_dir" 2>/dev/null | \
-        sed -e "s|^${store_dir}/||" | sort))
-
+    # Prune Git metadata before descending, even in nested repositories.
     local -a completions
-    completions=("${entries[@]}" "${dirs[@]}")
+    local entry
+    store_dir="${store_dir%/}/"
+    while IFS= read -r -d '' entry; do
+        if [[ ! -d "$entry" ]]; then
+            entry="${entry%.gpg}"
+        fi
+        completions+=("${entry#"$store_dir"}")
+    done < <(find "$store_dir" -mindepth 1 -type d -name .git -prune -o \
+        \( -type d -o -type f -name '*.gpg' \) -print0 2>/dev/null)
 
     if (( ${#completions[@]} > 0 )); then
         compadd -a completions
