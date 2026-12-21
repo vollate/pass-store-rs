@@ -73,30 +73,6 @@ Widget _operationSheet({required List<Widget> children}) {
   );
 }
 
-String _manualEntryContent(String password, String notes) {
-  final trimmedNotes = notes.trim();
-  if (trimmedNotes.isEmpty) {
-    return password;
-  }
-  return '$password\n$trimmedNotes';
-}
-
-String _entryContent(
-  String password,
-  List<ParsedSecretField> fields,
-  String rawNotes,
-) {
-  final lines = <String>[password];
-  for (final field in fields) {
-    lines.add('${field.key}: ${field.value}');
-  }
-  final notes = rawNotes.trim();
-  if (notes.isNotEmpty) {
-    lines.add(notes);
-  }
-  return lines.join('\n');
-}
-
 String _basename(String path) {
   final index = path.lastIndexOf('/');
   return index == -1 ? path : path.substring(index + 1);

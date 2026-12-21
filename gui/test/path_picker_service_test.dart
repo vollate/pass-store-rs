@@ -146,6 +146,10 @@ void main() {
 
   test('remote transport detection only requires SSH keys for SSH URLs', () {
     expect(remoteUrlUsesSsh('git@example.com:org/pass.git'), isTrue);
+    expect(remoteUrlUsesSsh('github.com:org/pass.git'), isTrue);
+    expect(remoteUrlUsesSsh('git@[2001:db8::1]:repo'), isTrue);
+    expect(remoteUrlUsesSsh('/tmp/org:pass.git'), isFalse);
+    expect(remoteUrlUsesSsh(r'C:\repos\pass.git'), isFalse);
     expect(remoteUrlUsesSsh('ssh://git@example.com/org/pass.git'), isTrue);
     expect(remoteUrlUsesSsh('https://example.com/org/pass.git'), isFalse);
     expect(remoteUrlUsesSsh('file:///tmp/pass.git'), isFalse);

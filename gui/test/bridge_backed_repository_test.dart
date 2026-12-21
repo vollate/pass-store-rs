@@ -302,6 +302,69 @@ void main() {
     expect(repository.gitStatus, RepoGitStatus.syncFailed);
   });
 
+  test(
+    'host rejection stops sync and both fetch paths before branch listing',
+    () async {
+      const rejected = frb.BridgeFailure(
+        category: frb.BridgeFailureCategory.sshHostKeyRejected,
+        message: 'Authentication required',
+        sshHostKey: frb.SshHostKeyDetails(
+          host: 'ssh.github.com',
+          port: 443,
+          algorithm: 'ssh-ed25519',
+          fingerprint: 'SHA256:received',
+          isGithub: true,
+        ),
+      );
+      final bridge =
+          _LifecycleBridge()
+            ..syncFailure = rejected
+            ..fetchFailure = rejected;
+      final repository = BridgeBackedRepository(
+        bridge: bridge,
+        configPath: '/tmp/pars_config.toml',
+        snapshotCache: InMemoryVaultSnapshotCache(),
+        metadataStore: InMemoryVaultMetadataStore(),
+      );
+      await repository.refresh();
+      bridge.calledMethods.clear();
+      await repository.checkRemoteOnLaunch();
+      await repository.checkRemoteOnLaunch();
+      expect(repository.lastRemoteCheckFailed, isTrue);
+      expect(bridge.calledMethods.where((m) => m == 'git_fetch'), hasLength(1));
+
+      final rejection = throwsA(
+        isA<GitSshHostKeyRejectedException>()
+            .having((error) => error.details, 'details', (
+              host: 'ssh.github.com',
+              port: 443,
+              algorithm: 'ssh-ed25519',
+              fingerprint: 'SHA256:received',
+              isGithub: true,
+            )),
+      );
+      await expectLater(repository.remoteBranches(), rejection);
+      expect(bridge.calledMethods, isNot(contains('git_list_remote_branches')));
+      await expectLater(repository.sync(commitPending: false), rejection);
+      expect(repository.gitStatus, RepoGitStatus.syncFailed);
+
+      bridge.syncFailure = const frb.BridgeFailure(
+        category: frb.BridgeFailureCategory.sshHostKeyRejected,
+        message: 'No details',
+      );
+      await expectLater(
+        repository.sync(commitPending: false),
+        throwsA(
+          isA<GitSshHostKeyRejectedException>().having(
+            (error) => error.details,
+            'details',
+            isNull,
+          ),
+        ),
+      );
+    },
+  );
+
   test('identity, history, and branches go through the bridge', () async {
     final bridge = _LifecycleBridge();
     final repository = BridgeBackedRepository(
@@ -1203,6 +1266,28 @@ void main() {
     },
   );
 
+  test('SCP clone without user selects the imported SSH identity', () async {
+    final temp = await Directory.systemTemp.createTemp('pars-scp-');
+    addTearDown(() => temp.delete(recursive: true));
+    final bridge = _LifecycleBridge();
+    final repository = BridgeBackedRepository(
+      bridge: bridge,
+      configPath: '${temp.path}/config.toml',
+      sshDir: '${temp.path}/ssh',
+      snapshotCache: InMemoryVaultSnapshotCache(),
+      metadataStore: InMemoryVaultMetadataStore(),
+    );
+    await repository.refresh();
+    await repository.cloneStore(
+      remoteUrl: 'github.com:org/pass.git',
+      root: '${temp.path}/clone',
+    );
+    expect(
+      bridge.lastCloneRequest?.sshPrivateKeyPath,
+      '${temp.path}/ssh/github-mobile',
+    );
+  });
+
   test('bridge-backed repository exposes store lifecycle operations', () async {
     final bridge = _LifecycleBridge();
     final repository = BridgeBackedRepository(
@@ -1600,6 +1685,8 @@ class _LifecycleBridge implements ParsBridgeApi {
   frb.GitStatusSummaryDto gitSummary = gitSummaryDto(changed: 1);
   frb.GitSyncResultDto? syncResult;
   frb.BridgeFailure? syncFailure;
+  frb.BridgeFailure? fetchFailure;
+  frb.CloneStoreRequest? lastCloneRequest;
   frb.GitSyncRequest? lastSyncRequest;
   frb.GitResetRequest? lastResetRequest;
   frb.GitPushBranchRequest? lastPushBranchRequest;
@@ -1820,6 +1907,7 @@ class _LifecycleBridge implements ParsBridgeApi {
   Future<frb.UnitResponse> cloneStore({
     required frb.CloneStoreRequest request,
   }) async {
+    lastCloneRequest = request;
     calledMethods.add('clone_store');
     return const frb.UnitResponse();
   }
@@ -2167,6 +2255,8 @@ class _LifecycleBridge implements ParsBridgeApi {
     required frb.GitRequest request,
   }) async {
     calledMethods.add('git_fetch');
+    final failure = fetchFailure;
+    if (failure != null) return frb.GitStatusSummaryResponse(error: failure);
     return frb.GitStatusSummaryResponse(summary: gitSummary);
   }
 

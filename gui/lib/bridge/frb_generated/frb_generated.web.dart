@@ -353,6 +353,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SaveConfigRequest dco_decode_box_autoadd_save_config_request(dynamic raw);
 
   @protected
+  SshHostKeyDetails dco_decode_box_autoadd_ssh_host_key_details(dynamic raw);
+
+  @protected
   StoreGitModeDto dco_decode_box_autoadd_store_git_mode_dto(dynamic raw);
 
   @protected
@@ -754,6 +757,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SshHostKeyDetails? dco_decode_opt_box_autoadd_ssh_host_key_details(
+    dynamic raw,
+  );
+
+  @protected
   StoreGitModeDto? dco_decode_opt_box_autoadd_store_git_mode_dto(dynamic raw);
 
   @protected
@@ -809,10 +817,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SaveConfigRequest dco_decode_save_config_request(dynamic raw);
 
   @protected
+  SshHostKeyDetails dco_decode_ssh_host_key_details(dynamic raw);
+
+  @protected
   StoreGitModeDto dco_decode_store_git_mode_dto(dynamic raw);
 
   @protected
   StoreStatusDto dco_decode_store_status_dto(dynamic raw);
+
+  @protected
+  int dco_decode_u_16(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -1239,6 +1253,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SaveConfigRequest sse_decode_box_autoadd_save_config_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SshHostKeyDetails sse_decode_box_autoadd_ssh_host_key_details(
     SseDeserializer deserializer,
   );
 
@@ -1776,6 +1795,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SshHostKeyDetails? sse_decode_opt_box_autoadd_ssh_host_key_details(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   StoreGitModeDto? sse_decode_opt_box_autoadd_store_git_mode_dto(
     SseDeserializer deserializer,
   );
@@ -1849,10 +1873,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SshHostKeyDetails sse_decode_ssh_host_key_details(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   StoreGitModeDto sse_decode_store_git_mode_dto(SseDeserializer deserializer);
 
   @protected
   StoreStatusDto sse_decode_store_status_dto(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -2353,6 +2385,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_save_config_request(
     SaveConfigRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_ssh_host_key_details(
+    SshHostKeyDetails self,
     SseSerializer serializer,
   );
 
@@ -3038,6 +3076,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_ssh_host_key_details(
+    SshHostKeyDetails? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_store_git_mode_dto(
     StoreGitModeDto? self,
     SseSerializer serializer,
@@ -3128,6 +3172,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_ssh_host_key_details(
+    SshHostKeyDetails self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_store_git_mode_dto(
     StoreGitModeDto self,
     SseSerializer serializer,
@@ -3138,6 +3188,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     StoreStatusDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

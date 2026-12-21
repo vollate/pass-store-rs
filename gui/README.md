@@ -79,6 +79,22 @@ container on iOS so the Credential Provider extension can access it).
     Flutter ARB files, with runtime switching between System, English, and
     Chinese persisted locally.
 
+## Mobile Git SSH host verification
+
+Only `github.com:22` and `ssh.github.com:443` use offline algorithm + SHA256
+pins from [GitHub’s official SSH fingerprint list](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+The destination IP is not an identity. Stale local keys cannot override the pins;
+explicit revocation still blocks the presented key. Other Git servers retain
+first-use enrollment in `known_hosts` and reject changed or revoked keys.
+
+On rotation, obtain the public keys over HTTPS from that page. For each key,
+run `ssh-keygen -lf github-host.pub -E sha256` on its OpenSSH public-key line
+and compare the algorithm and fingerprint with the published list. Never enroll
+keys from a connection or a warning. Update `GITHUB_PINS` in
+`bridge/src/known_hosts.rs` and `GITHUB_KEYS` in `bridge/src/git_ops.rs`, remove
+retired keys, run `cargo test --locked -p pars-bridge --lib -- ssh_host_key known_hosts`
+from the repository root, and ship an app update. Unlisted keys stay blocked.
+
 ## Architecture
 
 ```text
@@ -105,8 +121,8 @@ Core Library: pars-core (../core/)
 
 ### Common Requirements
 
-- **Flutter SDK**: stable channel (Dart SDK `^3.7.2` as specified in
-  [`pubspec.yaml`](pubspec.yaml)).
+- **Flutter SDK**: stable 3.47 or later, with Dart `^3.13.0` for the standalone
+  `material_ui` and `cupertino_ui` packages (see [`pubspec.yaml`](pubspec.yaml)).
 - **Rust toolchain**: Cargo and `rustup` (the workspace
   [`../rust-toolchain.toml`](../rust-toolchain.toml) configures `nightly` with
   `rustfmt` and `clippy`; CI packaging builds `pars-bridge` with `stable`).
@@ -260,7 +276,7 @@ flutter gen-l10n
 # Static analysis
 flutter analyze
 
-# Unit, widget, accessibility, and golden tests
+# Unit, widget, localization, and accessibility tests
 flutter test
 ```
 
@@ -270,8 +286,9 @@ flutter test
   ```sh
   cargo test -p pars-bridge
   ```
-- **Golden updates**: Only run `flutter test --update-goldens` when a visual
-  change is intentional and the rendered diff has been inspected.
+- **UI regression tests**: `flutter test test/ui_visual_matrix_test.dart` checks
+  layout and interactions across locales, themes, and screen sizes without
+  storing screenshots.
 - **Device integration test harness**:
   [`tool/run_single_store_device_evidence.sh`](tool/run_single_store_device_evidence.sh)
   temporarily wires `integration_test` templates and drives an end-to-end
@@ -302,7 +319,7 @@ gui/
 │   └── widgets/      # Shared sections, dialogs, action groups, key/Git flows
 ├── bridge/           # Native bridge build scripts, C headers, config & docs
 ├── tool/             # Device integration test runner & templates
-├── test/             # Unit, widget, localization, accessibility & golden tests
+├── test/             # Unit, widget, localization, and accessibility tests
 ├── android/          # Android runner, SAF importer, Autofill & Credential services
 ├── ios/              # iOS runner, App Group shared state & ParsCredentialProvider
 ├── macos/            # macOS runner and build_pars_bridge.sh framework script

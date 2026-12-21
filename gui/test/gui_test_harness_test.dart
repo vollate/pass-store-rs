@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoLocalizations;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/gui_test_harness.dart';
 
@@ -50,6 +51,9 @@ void main() {
           Localizations.localeOf(context).languageCode,
           locale.languageCode,
         );
+        final copyLabel = locale.languageCode == 'zh' ? '复制' : 'Copy';
+        expect(MaterialLocalizations.of(context).copyButtonLabel, copyLabel);
+        expect(CupertinoLocalizations.of(context).copyButtonLabel, copyLabel);
         expect(Theme.of(context).brightness, brightness);
         expectNoFlutterOverflow(tester);
       }

@@ -1,9 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/pars_design_tokens.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
-import '../../models/git_sync.dart';
 import '../../models/key_record.dart';
 import '../../services/git_repository.dart';
 import '../../services/key_repository.dart';
@@ -476,7 +475,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           return true;
         });
         if (cloned == null) {
-          throw const GitAuthenticationRequiredException('Clone cancelled.');
+          throw const _CloneCancelled();
         }
       },
       onStoreChanged: _handleStoreChanged,

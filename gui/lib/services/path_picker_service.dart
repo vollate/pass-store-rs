@@ -927,8 +927,14 @@ String slugPathSegment(String value) {
 
 bool remoteUrlUsesSsh(String remoteUrl) {
   final value = remoteUrl.trim().toLowerCase();
-  return value.startsWith('ssh://') ||
-      (!value.contains('://') && value.contains('@') && value.contains(':'));
+  if (value.startsWith('ssh://')) return true;
+  if (value.contains('://') || RegExp(r'^[a-z]:[/\\]').hasMatch(value)) {
+    return false;
+  }
+  // SCP syntax allows the username to be omitted (host:org/repo.git).
+  return RegExp(
+    r'^(?:[^@:/\\\s]+@)?(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?|\[[a-f0-9:.]+\]):.',
+  ).hasMatch(value);
 }
 
 String slugFromRemoteUrl(String remoteUrl) {

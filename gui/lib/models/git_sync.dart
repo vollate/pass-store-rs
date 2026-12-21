@@ -168,6 +168,19 @@ class GitAuthenticationRequiredException implements Exception {
   String toString() => message;
 }
 
+/// Server identity verification failed, independently of user authentication.
+class GitSshHostKeyRejectedException implements Exception {
+  const GitSshHostKeyRejectedException([this.details]);
+
+  final ({
+    String host,
+    int port,
+    String algorithm,
+    String fingerprint,
+    bool isGithub,
+  })? details;
+}
+
 /// The selected SSH key is encrypted and its passphrase was missing or wrong.
 class GitSshPassphraseRequiredException implements Exception {
   const GitSshPassphraseRequiredException(this.message);

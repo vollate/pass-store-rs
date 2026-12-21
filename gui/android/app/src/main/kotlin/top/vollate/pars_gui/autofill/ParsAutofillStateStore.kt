@@ -78,7 +78,7 @@ object ParsAutofillStateStore {
             .putBoolean(KEY_ENABLED, false)
             .commit()
 
-    fun read(context: Context): ParsAutofillState {
+    fun read(context: Context, includePassphrase: Boolean = true): ParsAutofillState {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_ENABLED, false)
         val configPath = prefs.getString(KEY_CONFIG_PATH, null) ?: defaultConfigPath(context)
@@ -87,7 +87,7 @@ object ParsAutofillStateStore {
         val ciphertext = prefs.getString(KEY_PASSPHRASE_CIPHERTEXT, null)
         val iv = prefs.getString(KEY_PASSPHRASE_IV, null)
         val passphrase =
-            if (!biometricUnlock || ciphertext == null || iv == null) {
+            if (!includePassphrase || !biometricUnlock || ciphertext == null || iv == null) {
                 null
             } else {
                 decryptOrNull(ciphertext, iv)

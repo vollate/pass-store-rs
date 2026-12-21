@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pars_gui/app/pars_design_tokens.dart';
 import 'package:pars_gui/screens/settings/settings_screen.dart';
 import 'package:pars_gui/screens/vault/vault_screen.dart';

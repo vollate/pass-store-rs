@@ -1090,14 +1090,7 @@ class BridgeBackedRepository
     _launchCheckDone = true;
     if (!_gitPreferences.checkRemoteOnLaunch) return;
     try {
-      final transport = await _transport(root: store.root);
-      final response = await _withTransport(
-        transport,
-        () => bridge.gitFetch(request: transport.request),
-      );
-      _throwIfFailure(response.error);
-      _lastRemoteCheckFailed = false;
-      _applySummaryResponse(response, store.gitMode);
+      await _fetchRemote(store.root);
     } catch (_) {
       _lastRemoteCheckFailed = true;
     }
@@ -1276,6 +1269,17 @@ class BridgeBackedRepository
         .toList(growable: false);
   }
 
+  Future<void> _fetchRemote(String root) async {
+    final transport = await _transport(root: root);
+    await _withTransport(transport, () async {
+      final response = await bridge.gitFetch(request: transport.request);
+      // Check the bridge result before accepting any pending credentials.
+      _throwIfFailure(response.error);
+      _applySummaryResponse(response, StoreGitMode.remote);
+      _lastRemoteCheckFailed = false;
+    });
+  }
+
   @override
   Future<GitRemoteBranches> remoteBranches() async {
     if (_lifecycle.store?.gitMode != StoreGitMode.remote) {
@@ -1286,13 +1290,12 @@ class BridgeBackedRepository
       );
     }
     final root = _requiredStoreRoot();
-    final transport = await _transport(root: root);
-    final fetched = await _withTransport(
-      transport,
-      () => bridge.gitFetch(request: transport.request),
-    );
-    _throwIfFailure(fetched.error);
-    _applySummaryResponse(fetched, StoreGitMode.remote);
+    try {
+      await _fetchRemote(root);
+    } on GitSshHostKeyRejectedException {
+      _lastRemoteCheckFailed = true;
+      rethrow;
+    }
     final response = await bridge.gitListRemoteBranches(
       request: _gitRequest(root),
     );
@@ -1624,6 +1627,9 @@ class BridgeBackedRepository
       final result = await operation();
       await _acceptTransport(transport);
       return result;
+    } on GitSshHostKeyRejectedException {
+      if (transport.passphraseFromPending) _pendingSshPassphrase = null;
+      rethrow;
     } on GitAuthenticationRequiredException {
       _pendingHttps = null;
       final url = transport.remoteUrl;
@@ -2513,6 +2519,16 @@ class BridgeBackedRepository
   void _throwIfFailure(frb.BridgeFailure? failure) {
     if (failure == null) return;
     switch (failure.category) {
+      case frb.BridgeFailureCategory.sshHostKeyRejected:
+        final key = failure.sshHostKey;
+        if (key == null) throw const GitSshHostKeyRejectedException();
+        throw GitSshHostKeyRejectedException((
+          host: key.host,
+          port: key.port,
+          algorithm: key.algorithm,
+          fingerprint: key.fingerprint,
+          isGithub: key.isGithub,
+        ));
       case frb.BridgeFailureCategory.identityRequired:
         throw GitIdentityRequiredException(failure.message);
       case frb.BridgeFailureCategory.authenticationRequired:

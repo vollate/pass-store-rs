@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app/pars_design_tokens.dart';
 import '../l10n/app_localizations.dart';
@@ -10,10 +10,11 @@ import '../services/ui_problem.dart';
 import 'app_notification.dart';
 import 'pars_adaptive_surface.dart';
 import 'pars_dialog.dart';
+import 'ssh_key_dialogs.dart';
 
 /// Runs [action], asking for a commit identity, HTTPS credentials, or an SSH
 /// key passphrase when Git needs one, then retrying. Returns `null` when the
-/// user dismisses a prompt.
+/// user dismisses a prompt or server identity verification blocks the action.
 Future<T?> runGitWithPrompts<T>(
   BuildContext context,
   GitOperationsRepository? git,
@@ -23,6 +24,10 @@ Future<T?> runGitWithPrompts<T>(
   for (var attempt = 1; ; attempt += 1) {
     try {
       return await action();
+    } on GitSshHostKeyRejectedException catch (error) {
+      if (!context.mounted) rethrow;
+      await showSshHostKeyRejection(context, error);
+      return null;
     } on GitIdentityRequiredException {
       if (git == null || attempt >= maxAttempts || !context.mounted) rethrow;
       final saved = await showGitIdentitySheet(context, git);

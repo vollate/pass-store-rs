@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:io' show File, Platform;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../bridge/frb_generated/frb_generated.dart';
 import '../bridge/pars_bridge_api.dart';
 import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../services/autofill_repository.dart';
 import '../services/bridge_backed_repository.dart';
 import '../services/git_credential_store.dart';
@@ -61,7 +62,7 @@ class _ParsBootstrapAppState extends State<ParsBootstrapApp> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: parsLocalizationDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       theme: ParsTheme.light(),
       darkTheme: ParsTheme.dark(),

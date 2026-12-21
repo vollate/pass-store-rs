@@ -25,9 +25,10 @@ use crate::api::{
     git_failure, remember_remote_host_key, ssh_identity_credential, store_failure, trace_git,
     BridgeFailure, BridgeFailureCategory, GitIdentityDto, GitIntegrationStrategyDto,
     GitLogEntryDto, GitRequest, GitResetResultDto, GitStatusOperationDto, GitStatusSummaryDto,
-    GitSyncConflictDto, GitSyncResultDto,
+    GitSyncConflictDto, GitSyncResultDto, SshHostKeyDetails,
 };
 use crate::git_status::summarize_repository;
+use crate::known_hosts::{self, RemoteHostKeyTrust};
 
 /// Remote name, current branch, and branch names on that remote.
 pub(crate) type RemoteBranches = (Option<String>, Option<String>, Vec<String>);
@@ -87,11 +88,23 @@ enum AuthIssue {
 #[derive(Clone, Default)]
 pub(crate) struct AuthProbe {
     issue: Rc<Cell<AuthIssue>>,
+    host_failure: Rc<RefCell<Option<BridgeFailure>>>,
     encrypted_key_offered: Rc<Cell<bool>>,
 }
 
 impl AuthProbe {
+    fn reject_host(&self, details: Option<SshHostKeyDetails>) -> git2::Error {
+        let message = "The SSH host key could not be verified.";
+        let mut failure = typed_failure(BridgeFailureCategory::SshHostKeyRejected, message);
+        failure.ssh_host_key = details;
+        self.host_failure.borrow_mut().get_or_insert(failure);
+        git2::Error::from_str(message)
+    }
+
     pub(crate) fn failure(&self, error: git2::Error) -> BridgeFailure {
+        if let Some(failure) = self.host_failure.borrow().as_ref() {
+            return failure.clone();
+        }
         let issue = match self.issue.get() {
             AuthIssue::None
                 if self.encrypted_key_offered.get() && error.class() == ErrorClass::Ssh =>
@@ -127,6 +140,7 @@ fn typed_failure(category: BridgeFailureCategory, message: &str) -> BridgeFailur
         conflict_kind: None,
         path: None,
         pgp_import_kind: None,
+        ssh_host_key: None,
     }
 }
 
@@ -228,48 +242,78 @@ pub(crate) fn transport_callbacks(
         Err(git2::Error::from_str("the remote asked for unsupported credentials"))
     });
 
-    if let Some((host_name, port)) = crate::known_hosts::ssh_remote_endpoint(remote_url) {
-        let ssh_dir =
-            transport.ssh_dir.ok_or_else(|| validation("SSH key directory is required"))?;
-        let ssh_dir = ssh_dir.to_path_buf();
-        let stored = fs::read_to_string(ssh_dir.join("known_hosts")).unwrap_or_default();
-        callbacks.certificate_check(move |cert, connected_host| {
-            let Some(hostkey) = cert.as_hostkey() else {
-                return Ok(CertificateCheckStatus::CertificatePassthrough);
-            };
-            let raw = hostkey
-                .hostkey()
-                .ok_or_else(|| git2::Error::from_str("remote SSH host key is missing"))?;
-            let key_type = hostkey.hostkey_type().map(|kind| kind.name()).unwrap_or("unknown");
-            let hostname =
-                if connected_host.is_empty() { host_name.as_str() } else { connected_host };
-            match crate::known_hosts::remote_host_key_trust(&stored, hostname, port, key_type, raw)
-            {
-                crate::known_hosts::RemoteHostKeyTrust::Trusted => {
-                    trace_git(&format!("ssh host {hostname}:{port} trusted ({key_type})"));
-                    Ok(CertificateCheckStatus::CertificateOk)
-                }
-                crate::known_hosts::RemoteHostKeyTrust::Changed => {
-                    trace_git(&format!("ssh host {hostname}:{port} changed ({key_type})"));
-                    Err(git2::Error::from_str(
-                        "remote SSH host key does not match the remembered host key",
-                    ))
-                }
-                crate::known_hosts::RemoteHostKeyTrust::Unknown => {
-                    trace_git(&format!(
-                        "ssh host {hostname}:{port} unknown; remembering ({key_type})"
-                    ));
-                    let line =
-                        crate::known_hosts::format_known_host_line(hostname, port, key_type, raw);
-                    remember_remote_host_key(&ssh_dir, &line).map_err(|_| {
-                        git2::Error::from_str("could not remember the remote SSH host key")
-                    })?;
-                    Ok(CertificateCheckStatus::CertificateOk)
-                }
-            }
-        });
+    let endpoint = known_hosts::ssh_remote_endpoint(remote_url);
+    if endpoint.is_some() && transport.ssh_dir.is_none() {
+        return Err(validation("SSH key directory is required"));
     }
+    let ssh_dir = transport.ssh_dir.map(Path::to_path_buf);
+    let host_probe = probe.clone();
+    callbacks.certificate_check(move |cert, connected_host| {
+        let Some(hostkey) = cert.as_hostkey() else {
+            return if endpoint.is_some() {
+                let details = endpoint
+                    .as_ref()
+                    .map(|(host, port)| known_hosts::presented_key(host, *port, "unknown", &[]));
+                Err(host_probe.reject_host(details))
+            } else {
+                Ok(CertificateCheckStatus::CertificatePassthrough)
+            };
+        };
+        // An unparseable SSH URL must not fall through to libgit2's default trust.
+        let (Some((host, port)), Some(dir)) = (&endpoint, &ssh_dir) else {
+            return Err(host_probe.reject_host(None));
+        };
+        let algorithm = hostkey.hostkey_type().map(|kind| kind.name()).unwrap_or("unknown");
+        check_ssh_host_key(
+            &host_probe,
+            dir,
+            host,
+            *port,
+            connected_host,
+            algorithm,
+            hostkey.hostkey(),
+        )
+    });
     Ok((callbacks, probe))
+}
+
+fn check_ssh_host_key(
+    probe: &AuthProbe,
+    dir: &Path,
+    host: &str,
+    port: u16,
+    connected_host: &str,
+    algorithm: &str,
+    key: Option<&[u8]>,
+) -> Result<CertificateCheckStatus, git2::Error> {
+    let raw = key.unwrap_or_default();
+    let details = known_hosts::presented_key(host, port, algorithm, raw);
+    if raw.is_empty() {
+        return Err(probe.reject_host(Some(details)));
+    }
+    let path = dir.join("known_hosts");
+    let stored = match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => {
+            fs::read_to_string(path).map_err(|_| probe.reject_host(Some(details.clone())))?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        _ => return Err(probe.reject_host(Some(details))),
+    };
+    match known_hosts::verify_host_key(&stored, connected_host, &details, raw) {
+        RemoteHostKeyTrust::Trusted => (),
+        RemoteHostKeyTrust::Changed | RemoteHostKeyTrust::Rejected => {
+            return Err(probe.reject_host(Some(details)));
+        }
+        RemoteHostKeyTrust::Unknown => {
+            let mut line = known_hosts::format_known_host_line(host, port, algorithm, raw);
+            if !stored.is_empty() && !stored.ends_with('\n') {
+                line.insert(0, '\n');
+            }
+            remember_remote_host_key(dir, &line)
+                .map_err(|_| git2::Error::from_str("could not remember the remote SSH host key"))?;
+        }
+    }
+    Ok(CertificateCheckStatus::CertificateOk)
 }
 
 /// `pars/backup-<UTC yyyyMMdd-HHmmss>`, the name Flutter shows in the recovery dialog.
@@ -449,8 +493,8 @@ pub(crate) fn lg_push(
     crate::api::ensure_git_trace();
     trace_git(&format!("push {source_ref} to {remote_name}"));
     let mut remote = repo.find_remote(remote_name).map_err(git_failure)?;
-    let remote_url = remote.url().unwrap_or("").to_string();
-    let (mut callbacks, probe) = transport_callbacks(transport, &remote_url)?;
+    let remote_url = remote.pushurl().or_else(|| remote.url()).unwrap_or("");
+    let (mut callbacks, probe) = transport_callbacks(transport, remote_url)?;
     let rejection = Rc::new(RefCell::new(None::<String>));
     let rejection_sink = rejection.clone();
     callbacks.push_update_reference(move |reference, status| {
@@ -1903,6 +1947,136 @@ mod tests {
                 }
             }
         }
+    }
+
+    // Public wire-key fixtures from GitHub's SSH key fingerprints documentation.
+    const GITHUB_KEYS: &[(&str, &str)] = &[
+        ("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"),
+        ("ecdsa-sha2-nistp256", "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg="),
+        ("ssh-rsa", "AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk="),
+    ];
+
+    #[test]
+    fn ssh_host_key_github_pins_ignore_stale_cache_but_not_revocation() {
+        use base64::Engine;
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("known_hosts");
+        for (host, port) in [("github.com", 22), ("ssh.github.com", 443)] {
+            for &(algorithm, blob) in GITHUB_KEYS {
+                let raw = base64::engine::general_purpose::STANDARD.decode(blob).unwrap();
+                let check = || {
+                    check_ssh_host_key(
+                        &AuthProbe::default(),
+                        temp.path(),
+                        host,
+                        port,
+                        host,
+                        algorithm,
+                        Some(&raw),
+                    )
+                };
+                assert!(check().is_ok());
+                assert!(!path.exists());
+                for old_algorithm in ["ssh-rsa", "ssh-ed25519"] {
+                    let old =
+                        known_hosts::format_known_host_line(host, port, old_algorithm, b"old");
+                    fs::write(&path, &old).unwrap();
+                    assert!(check().is_ok());
+                    assert_eq!(fs::read_to_string(&path).unwrap(), old);
+                }
+                fs::write(&path, "other.test ssh-ed25519 %%%\n").unwrap();
+                assert!(check().is_ok());
+                let line = known_hosts::format_known_host_line(host, port, algorithm, &raw);
+                fs::write(&path, format!("{line}@revoked {line}")).unwrap();
+                assert!(check().is_err());
+                fs::remove_file(&path).unwrap();
+                for wrong in ["ssh-dss", "rsa-sha2-512", "unknown", "ssh-rsa", "ssh-ed25519"] {
+                    if wrong == algorithm {
+                        continue;
+                    }
+                    assert!(check_ssh_host_key(
+                        &AuthProbe::default(),
+                        temp.path(),
+                        host,
+                        port,
+                        host,
+                        wrong,
+                        Some(&raw)
+                    )
+                    .is_err());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ssh_host_key_rejection_precedes_auth_and_never_enrolls_github() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("known_hosts");
+        let host = "github.com";
+        let raw = b"abc";
+        let check = |probe: &AuthProbe, key: Option<&[u8]>| {
+            check_ssh_host_key(probe, temp.path(), host, 22, "GITHUB.COM.", "ssh-ed25519", key)
+        };
+        let probe = AuthProbe::default();
+        assert!(check(&probe, Some(raw)).is_err());
+        assert!(!path.exists());
+        probe.issue.set(AuthIssue::SshPassphraseRequired);
+        let failure = probe.failure(git2::Error::from_str("secret-token@host/private"));
+        assert!(matches!(failure.category, BridgeFailureCategory::SshHostKeyRejected));
+        assert!(!format!("{failure:?}").contains("secret-token"));
+        let key = failure.ssh_host_key.unwrap();
+        assert!(key.is_github);
+        assert_eq!(key.host, host);
+        assert_eq!(key.port, 22);
+        assert_eq!(key.algorithm, "ssh-ed25519");
+        assert_eq!(key.fingerprint, "SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0");
+        let forged = known_hosts::format_known_host_line(host, 22, "ssh-ed25519", raw);
+        fs::write(&path, &forged).unwrap();
+        assert!(check(&AuthProbe::default(), Some(raw)).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), forged);
+        let probe = AuthProbe::default();
+        assert!(check(&probe, None).is_err());
+        let failure = probe.failure(git2::Error::from_str("generic"));
+        assert!(matches!(failure.category, BridgeFailureCategory::SshHostKeyRejected));
+        let key = failure.ssh_host_key.unwrap();
+        assert!(key.is_github);
+        assert_eq!(key.host, host);
+        assert_eq!(key.port, 22);
+        assert!(key.fingerprint.is_empty());
+    }
+
+    #[test]
+    fn ssh_host_key_self_hosted_tofu_and_corrupt_cache() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("known_hosts");
+        let host = "git.example.org";
+        let check = |raw: &[u8]| {
+            check_ssh_host_key(
+                &AuthProbe::default(),
+                temp.path(),
+                host,
+                2222,
+                host,
+                "ssh-ed25519",
+                Some(raw),
+            )
+        };
+        assert!(check(b"first").is_ok());
+        let line = fs::read_to_string(&path).unwrap();
+        assert!(check(b"first").is_ok());
+        assert!(check(b"second").is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), line);
+        fs::write(&path, format!("@revoked {line}{line}")).unwrap();
+        assert!(check(b"first").is_err());
+        for corrupt in [b"bad line".as_slice(), b"|1|bad ssh-rsa AAAA", &[0xff]] {
+            fs::write(&path, corrupt).unwrap();
+            assert!(check(b"first").is_err());
+            assert_eq!(fs::read(&path).unwrap(), corrupt);
+        }
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(check(b"first").is_err());
     }
 
     #[test]

@@ -22,6 +22,7 @@ pars-core = { path = "../core", version = "^0.3.0" }
 secrecy = "0.10.3"
 serde = { version = "1.0.219", features = ["derive"] }
 sha1 = "0.10.6"
+sha2 = "0.10.9"
 serde_json = "1.0.140"
 toml = "1.1.2"
 tempfile = "3.18.0"

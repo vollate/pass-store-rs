@@ -38,13 +38,32 @@ enum ParsAutofillIosResolution {
 enum ParsAutofillNative {
   private static let pgpErrorCategory = "PgpError"
 
-  static func queryCandidates(
+  // Manual queries must not include the requesting site: exact matches would
+  // otherwise outrank and mask the accounts the user is actually searching for.
+  static func listCandidates(
+    indexPath: String, services: [String], search: String
+  ) -> [ParsAutofillIosCandidate]? {
+    if !search.isEmpty {
+      return queryCandidates(indexPath: indexPath, website: nil, query: search, limit: 100)
+    }
+    var seen = Set<String>()
+    var result: [ParsAutofillIosCandidate] = []
+    for service in services {
+      guard let matches = queryCandidates(
+        indexPath: indexPath, website: service, query: service, limit: 10)
+      else { return nil }
+      result.append(contentsOf: matches.filter { seen.insert($0.path).inserted })
+    }
+    return result
+  }
+
+  private static func queryCandidates(
     indexPath: String,
     website: String?,
     appName: String? = nil,
     query: String?,
     limit: Int
-  ) -> [ParsAutofillIosCandidate] {
+  ) -> [ParsAutofillIosCandidate]? {
     let request: [String: Any?] = [
       "indexPath": indexPath,
       "website": website,
@@ -56,7 +75,7 @@ enum ParsAutofillNative {
       response["error"] is NSNull || response["error"] == nil,
       let rawCandidates = response["candidates"] as? [[String: Any]]
     else {
-      return []
+      return nil
     }
     return rawCandidates.compactMap { candidate in
       guard let path = candidate["path"] as? String,

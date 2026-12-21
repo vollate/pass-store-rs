@@ -8,10 +8,17 @@ class PassEntryParser {
     'email': 'Email',
     'url': 'URL',
     'website': 'Website',
+    'service': 'Service',
+    'android-package': 'Android package',
+    'android_package': 'Android package',
     'totp': 'TOTP',
     'otp': 'OTP',
     'note': 'Note',
   };
+
+  // Both spellings can be read; only offer the canonical one for new fields.
+  static Iterable<String> get fieldKeys =>
+      _knownLabels.keys.where((key) => key != 'android_package');
 
   static SecretContent parse(String plainText) {
     final normalized = plainText.replaceAll('\r\n', '\n');

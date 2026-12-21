@@ -3035,6 +3035,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SshHostKeyDetails dco_decode_box_autoadd_ssh_host_key_details(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_ssh_host_key_details(raw);
+  }
+
+  @protected
   StoreGitModeDto dco_decode_box_autoadd_store_git_mode_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_store_git_mode_dto(raw);
@@ -3057,14 +3063,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeFailure dco_decode_bridge_failure(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgeFailure(
       category: dco_decode_bridge_failure_category(arr[0]),
       message: dco_decode_String(arr[1]),
       conflictKind: dco_decode_opt_String(arr[2]),
       path: dco_decode_opt_String(arr[3]),
       pgpImportKind: dco_decode_opt_box_autoadd_pgp_import_failure_kind(arr[4]),
+      sshHostKey: dco_decode_opt_box_autoadd_ssh_host_key_details(arr[5]),
     );
   }
 
@@ -4382,6 +4389,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SshHostKeyDetails? dco_decode_opt_box_autoadd_ssh_host_key_details(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_ssh_host_key_details(raw);
+  }
+
+  @protected
   StoreGitModeDto? dco_decode_opt_box_autoadd_store_git_mode_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_store_git_mode_dto(raw);
@@ -4565,6 +4582,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SshHostKeyDetails dco_decode_ssh_host_key_details(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SshHostKeyDetails(
+      host: dco_decode_String(arr[0]),
+      port: dco_decode_u_16(arr[1]),
+      algorithm: dco_decode_String(arr[2]),
+      fingerprint: dco_decode_String(arr[3]),
+      isGithub: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
   StoreGitModeDto dco_decode_store_git_mode_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return StoreGitModeDto.values[raw as int];
@@ -4586,6 +4618,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       pgpKeyMissing: dco_decode_bool(arr[6]),
       issues: dco_decode_list_String(arr[7]),
     );
+  }
+
+  @protected
+  int dco_decode_u_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -5366,6 +5404,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SshHostKeyDetails sse_decode_box_autoadd_ssh_host_key_details(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_ssh_host_key_details(deserializer));
+  }
+
+  @protected
   StoreGitModeDto sse_decode_box_autoadd_store_git_mode_dto(
     SseDeserializer deserializer,
   ) {
@@ -5400,12 +5446,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_pgpImportKind = sse_decode_opt_box_autoadd_pgp_import_failure_kind(
       deserializer,
     );
+    var var_sshHostKey = sse_decode_opt_box_autoadd_ssh_host_key_details(
+      deserializer,
+    );
     return BridgeFailure(
       category: var_category,
       message: var_message,
       conflictKind: var_conflictKind,
       path: var_path,
       pgpImportKind: var_pgpImportKind,
+      sshHostKey: var_sshHostKey,
     );
   }
 
@@ -6881,6 +6931,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SshHostKeyDetails? sse_decode_opt_box_autoadd_ssh_host_key_details(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_ssh_host_key_details(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   StoreGitModeDto? sse_decode_opt_box_autoadd_store_git_mode_dto(
     SseDeserializer deserializer,
   ) {
@@ -7101,6 +7164,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SshHostKeyDetails sse_decode_ssh_host_key_details(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_host = sse_decode_String(deserializer);
+    var var_port = sse_decode_u_16(deserializer);
+    var var_algorithm = sse_decode_String(deserializer);
+    var var_fingerprint = sse_decode_String(deserializer);
+    var var_isGithub = sse_decode_bool(deserializer);
+    return SshHostKeyDetails(
+      host: var_host,
+      port: var_port,
+      algorithm: var_algorithm,
+      fingerprint: var_fingerprint,
+      isGithub: var_isGithub,
+    );
+  }
+
+  @protected
   StoreGitModeDto sse_decode_store_git_mode_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -7128,6 +7210,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       pgpKeyMissing: var_pgpKeyMissing,
       issues: var_issues,
     );
+  }
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint16();
   }
 
   @protected
@@ -7928,6 +8016,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_ssh_host_key_details(
+    SshHostKeyDetails self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_ssh_host_key_details(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_store_git_mode_dto(
     StoreGitModeDto self,
     SseSerializer serializer,
@@ -7963,6 +8060,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.path, serializer);
     sse_encode_opt_box_autoadd_pgp_import_failure_kind(
       self.pgpImportKind,
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_ssh_host_key_details(
+      self.sshHostKey,
       serializer,
     );
   }
@@ -9249,6 +9350,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_ssh_host_key_details(
+    SshHostKeyDetails? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_ssh_host_key_details(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_store_git_mode_dto(
     StoreGitModeDto? self,
     SseSerializer serializer,
@@ -9426,6 +9540,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_ssh_host_key_details(
+    SshHostKeyDetails self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.host, serializer);
+    sse_encode_u_16(self.port, serializer);
+    sse_encode_String(self.algorithm, serializer);
+    sse_encode_String(self.fingerprint, serializer);
+    sse_encode_bool(self.isGithub, serializer);
+  }
+
+  @protected
   void sse_encode_store_git_mode_dto(
     StoreGitModeDto self,
     SseSerializer serializer,
@@ -9448,6 +9575,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_store_git_mode_dto(self.gitMode, serializer);
     sse_encode_bool(self.pgpKeyMissing, serializer);
     sse_encode_list_String(self.issues, serializer);
+  }
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint16(self);
   }
 
   @protected

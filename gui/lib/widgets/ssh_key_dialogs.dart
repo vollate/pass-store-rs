@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../app/pars_design_tokens.dart';
 import '../app/pars_theme.dart';
 import '../l10n/l10n.dart';
+import '../models/git_sync.dart';
 import '../services/sensitive_clipboard_service.dart';
 import 'app_notification.dart';
 import 'pars_dialog.dart';
@@ -45,20 +47,82 @@ Future<bool> confirmDeleteSshKey(BuildContext context, String keyName) async {
   return approved ?? false;
 }
 
-Future<void> openGithubSshSettings(BuildContext context) async {
+final _githubFingerprintsUri = Uri.parse(
+  'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints',
+);
+
+Future<void> showSshHostKeyRejection(
+  BuildContext context,
+  GitSshHostKeyRejectedException error,
+) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final l10n = dialogContext.l10n;
+      final details = error.details;
+      final github = details?.isGithub ?? false;
+      final mono = ParsTheme.mono(
+        Theme.of(dialogContext).textTheme.bodyMedium ?? const TextStyle(),
+      );
+      return ParsDialog(
+        title: l10n.gitSshBlocked,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(l10n.gitHostKeyUnverified),
+            const SizedBox(height: ParsSpacing.md),
+            if (details != null) ...<Widget>[
+              Text(
+                l10n.gitSshEndpoint(details.host, details.port),
+                style: mono,
+              ),
+              Text(details.algorithm, style: mono),
+              const SizedBox(height: ParsSpacing.sm),
+            ],
+            if (details == null || details.fingerprint.isEmpty)
+              Text(l10n.gitFingerprintUnavailable)
+            else
+              SelectableText(details.fingerprint, style: mono),
+            if (details != null) ...<Widget>[
+              const SizedBox(height: ParsSpacing.md),
+              Text(github ? l10n.gitVerifyGithubKey : l10n.gitVerifyServerKey),
+            ],
+          ],
+        ),
+        secondary:
+            github
+                ? ParsDialogAction(
+                  label: l10n.gitGithubDocs,
+                  icon: Icons.open_in_new,
+                  onPressed:
+                      () =>
+                          _openGithubUrl(dialogContext, _githubFingerprintsUri),
+                )
+                : null,
+        primary: ParsDialogAction(
+          label: l10n.close,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+        ),
+      );
+    },
+  );
+}
+
+Future<void> openGithubSshSettings(BuildContext context) =>
+    _openGithubUrl(context, githubSshKeysUri);
+
+Future<void> _openGithubUrl(BuildContext context, Uri uri) async {
   var opened = false;
   try {
-    opened = await launchUrl(
-      githubSshKeysUri,
-      mode: LaunchMode.externalApplication,
-    );
+    opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
   } catch (_) {
     opened = false;
   }
   if (!opened && context.mounted) {
     AppNotification.show(
       context,
-      githubSshKeysUri.toString(),
+      uri.toString(),
       severity: AppNotificationSeverity.warning,
     );
   }

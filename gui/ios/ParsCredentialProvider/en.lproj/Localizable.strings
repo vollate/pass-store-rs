@@ -5,3 +5,7 @@
 "autofill_passphrase_hint" = "PGP passphrase";
 "autofill_passphrase_unlock" = "Unlock entry";
 "autofill_cancel" = "Cancel";
+"autofill_search_title" = "Search Pars passwords";
+"autofill_fill_for" = "Fill for %@";
+"autofill_search_hint" = "Search by path or username";
+"autofill_no_matches" = "No matching passwords";

@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -366,7 +366,7 @@ class _EntryDetailSheetState extends State<EntryDetailSheet> {
                         leading: const ParsSectionRowIcon(
                           icon: Icons.label_outline,
                         ),
-                        title: field.label,
+                        title: localizations.entryFieldLabel(field.key),
                         subtitle: field.value,
                         trailing: TextButton(
                           onPressed: () => _copyField(field),
@@ -379,7 +379,7 @@ class _EntryDetailSheetState extends State<EntryDetailSheet> {
               if (content.rawNotes.isNotEmpty) ...<Widget>[
                 const SizedBox(height: ParsSpacing.md),
                 Text(
-                  localizations.rawNotes,
+                  localizations.entryNotes,
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
@@ -615,7 +615,9 @@ class _EntryDetailSheetState extends State<EntryDetailSheet> {
   }
 
   Future<void> _copyField(ParsedSecretField field) async {
-    final message = context.l10n.copiedField(field.label);
+    final message = context.l10n.copiedField(
+      context.l10n.entryFieldLabel(field.key),
+    );
     await _copyText(field.value);
     _showMessage(message);
   }

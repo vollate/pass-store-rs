@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pars_gui/app/pars_gui_app.dart';
 import 'package:pars_gui/app/pars_theme.dart';
 import 'package:pars_gui/l10n/app_localizations.dart';
+import 'package:pars_gui/l10n/l10n.dart';
 import 'package:pars_gui/models/git_sync.dart';
 import 'package:pars_gui/models/key_record.dart';
 import 'package:pars_gui/models/password_entry.dart';
@@ -463,7 +463,7 @@ void main() {
 
     expect(find.text('Copy password'), findsOneWidget);
     expect(find.byTooltip('Reveal'), findsOneWidget);
-    expect(find.text('Raw notes'), findsNothing);
+    expect(find.text('Notes'), findsNothing);
   });
 
   testWidgets('entry detail reads real secret and supports safe actions', (
@@ -957,17 +957,24 @@ void main() {
     );
     await tester.enterText(find.byType(TextField).at(0), 'work/existing');
     await tester.enterText(find.byType(TextField).at(1), 'existing-secret');
-    await tester.enterText(find.byType(TextField).at(2), 'username: alice');
+    await tester.enterText(find.byType(TextField).at(2), 'alice');
+    await tester.enterText(find.byType(TextField).at(3), 'https://example.com');
+    await tester.enterText(find.byType(TextField).at(4), 'work account');
+    await tester.ensureVisible(find.text('Save password'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save password'));
     await tester.pumpAndSettle();
 
     expect(repository.savedPaths, <String>['work/existing']);
-    expect(repository.savedContents.single, 'existing-secret\nusername: alice');
+    expect(
+      repository.savedContents.single,
+      'existing-secret\nlogin: alice\nurl: https://example.com\nwork account',
+    );
     expect(find.text('Saved work/existing'), findsOneWidget);
     expect(find.text('existing-secret'), findsNothing);
   });
 
-  testWidgets('manage edits raw notes and replaces the first line', (
+  testWidgets('manage saves metadata and preserves it on password-only edits', (
     tester,
   ) async {
     final repository = _ManageVaultRepository();
@@ -980,14 +987,17 @@ void main() {
         repository: repository,
       ),
     );
-    await tester.enterText(find.byType(TextField).at(1), 'rotated note');
-    await tester.tap(find.text('Save edited entry'));
+    await tester.enterText(find.byType(TextField).at(1), 'bob');
+    await tester.enterText(find.byType(TextField).last, 'rotated note');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(repository.editedPaths, <String>['work/first']);
     expect(
       repository.editedContents.single,
-      'old-secret\nusername: alice\nrotated note',
+      'old-secret\nusername: bob\nrotated note',
     );
     expect(find.text('Edited work/first (overwrote existing)'), findsOneWidget);
 
@@ -1000,12 +1010,14 @@ void main() {
       ),
     );
     await tester.enterText(find.byType(TextField).first, 'new-secret');
-    await tester.tap(find.text('Replace first line'));
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(repository.replacedPaths, <String>['work/first']);
+    expect(repository.editedPaths, <String>['work/first', 'work/first']);
     expect(
-      repository.replacedContents.single,
+      repository.editedContents.last,
       'new-secret\nusername: alice\nraw note',
     );
   });
@@ -2235,7 +2247,7 @@ Future<void> _pumpSettingsScreen(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: parsLocalizationDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         body: SettingsScreen(

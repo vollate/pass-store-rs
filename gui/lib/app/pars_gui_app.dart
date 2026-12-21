@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../screens/onboarding/onboarding_screen.dart';
 import '../screens/security/lock_screen.dart';
 import '../screens/shell/mobile_shell.dart';
@@ -180,7 +181,7 @@ class _ParsGuiAppState extends State<ParsGuiApp> with WidgetsBindingObserver {
       navigatorKey: _navigatorKey,
       title: 'Pars',
       debugShowCheckedModeBanner: false,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: parsLocalizationDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       locale: _localePreference.locale,
       theme: ParsTheme.light(),

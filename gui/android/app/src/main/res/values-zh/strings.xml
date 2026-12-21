@@ -8,7 +8,10 @@
     <string name="autofill_password_source">来自 Pars 的密码</string>
     <string name="autofill_candidate_title">%1$s · Pars</string>
     <string name="autofill_no_matches_title">没有匹配的密码</string>
-    <string name="autofill_no_matches_toast">Pars 中没有匹配的凭据</string>
+    <string name="autofill_search_title">搜索 Pars 密码</string>
+    <string name="autofill_search_hint">搜索路径或用户名</string>
+    <string name="autofill_fill_for">填充到 %1$s</string>
+    <string name="autofill_cancel">取消</string>
     <string name="autofill_passphrase_title">需要 PGP 密码</string>
     <string name="autofill_passphrase_label">PGP 密码</string>
     <string name="autofill_passphrase_empty">请输入密码。</string>

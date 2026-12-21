@@ -17,8 +17,8 @@ typedef _CloneStoreSubmit =
       bool overwrite,
     });
 
-class CloneOverwriteDeclined implements Exception {
-  const CloneOverwriteDeclined();
+class _CloneCancelled implements Exception {
+  const _CloneCancelled();
 }
 
 class _StoreSetupActions extends StatelessWidget {
@@ -372,7 +372,7 @@ class _StoreSetupActions extends StatelessWidget {
         } on StoreCloneTargetExists {
           if (!context.mounted) return;
           final replace = await _confirmCloneOverwrite(context);
-          if (!replace) throw const CloneOverwriteDeclined();
+          if (!replace) throw const _CloneCancelled();
           await onCloneStore(
             remoteUrl: remote.text,
             root: root,
@@ -744,7 +744,7 @@ class _StorePickerFormSheetState extends State<_StorePickerFormSheet> {
       if (mounted) {
         Navigator.of(context).pop();
       }
-    } on CloneOverwriteDeclined {
+    } on _CloneCancelled {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
     } catch (caught) {

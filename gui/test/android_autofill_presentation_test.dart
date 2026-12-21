@@ -29,9 +29,9 @@ void main() {
         ).readAsStringSync();
 
     for (final resource in <String>[
-      'R.string.autofill_unlock_title',
-      'R.string.autofill_unlock_subtitle',
-      'R.string.autofill_cancel',
+      'R.string.autofill_biometric_title',
+      'R.string.autofill_biometric_use_passphrase',
+      'R.string.autofill_passphrase_rejected',
       'R.string.autofill_password_source',
     ]) {
       expect(activity, contains(resource));
@@ -61,47 +61,85 @@ void main() {
     );
   });
 
-  test(
-    'authentication PendingIntents have collision-resistant one-shot identity',
-    () {
-      final activity =
-          File(
-            'android/app/src/main/kotlin/top/vollate/pars_gui/autofill/'
-            'ParsAutofillUnlockActivity.kt',
-          ).readAsStringSync();
-
-      expect(activity, contains('UUID.randomUUID().toString()'));
-      expect(activity, contains('.scheme("pars-autofill")'));
-      expect(activity, contains('PendingIntent.FLAG_ONE_SHOT'));
-    },
-  );
-
-  test('empty candidate queries return a visible no-match response', () {
-    final service =
+  test('authentication PendingIntents have unique, reusable identities', () {
+    final activity =
         File(
           'android/app/src/main/kotlin/top/vollate/pars_gui/autofill/'
-          'ParsAutofillService.kt',
+          'ParsAutofillUnlockActivity.kt',
         ).readAsStringSync();
 
+    expect(activity, contains('UUID.randomUUID().toString()'));
+    expect(activity, contains('.scheme("pars-autofill")'));
+    expect(activity, isNot(contains('PendingIntent.FLAG_ONE_SHOT')));
+    expect(activity, contains('PendingIntent.FLAG_MUTABLE'));
+  });
+
+  test('search is a separate, authenticated choice even without a match', () {
+    const native = 'android/app/src/main/kotlin/top/vollate/pars_gui/autofill/';
+    final service = File('${native}ParsAutofillService.kt').readAsStringSync();
+    final provider =
+        File('${native}ParsCredentialProviderService.kt').readAsStringSync();
+    final picker = File('${native}ParsAutofillSearch.kt').readAsStringSync();
+    final activity =
+        File('${native}ParsAutofillUnlockActivity.kt').readAsStringSync();
+    expect(service, contains('R.string.autofill_no_matches_title'));
+    expect(service, contains('R.string.autofill_search_title'));
     expect(
       service,
       contains(
-        'if (candidates.isEmpty()) {\n'
-        '            callback.onSuccess(noMatchesResponse(parsed))',
+        'response.addDataset(datasetFor(parsed, matches, candidate = null))',
       ),
     );
     expect(
       service,
-      contains('.setAuthentication(ids, authentication, presentation)'),
+      contains('Dataset.Builder(presentation).setAuthentication(auth)'),
     );
-    expect(
-      service,
-      isNot(
-        contains(
-          'if (candidates.isEmpty()) {\n'
-          '            callback.onSuccess(null)',
-        ),
-      ),
-    );
+    expect(service, isNot(contains('AutofillValue.forText')));
+    expect(provider, contains('response.addAction(searchAction('));
+    expect(picker, contains('expectedGeneration = generation'));
+    expect(picker, contains('website = null'));
+    expect(picker, contains('appName = null'));
+    expect(picker, isNot(contains('resolveCredential(')));
+    expect(activity, contains('selectedPath == null'));
+    expect(activity, contains('onSelect = { beginUnlock(it, generation) }'));
+    for (final locale in ['values', 'values-zh']) {
+      final resources =
+          File(
+            'android/app/src/main/res/$locale/strings.xml',
+          ).readAsStringSync();
+      for (final key in [
+        'autofill_search_title',
+        'autofill_search_hint',
+        'autofill_fill_for',
+        'autofill_cancel',
+      ]) {
+        expect(resources, contains('name="$key"'));
+      }
+    }
   });
+
+  test(
+    'iOS keeps the picker open and searches without service constraints',
+    () {
+      const provider = 'ios/ParsCredentialProvider';
+      final controller =
+          File(
+            '$provider/CredentialProviderViewController.swift',
+          ).readAsStringSync();
+      final native =
+          File('ios/Shared/ParsAutofillNative.swift').readAsStringSync();
+      expect(controller, contains('UISearchBarDelegate'));
+      expect(controller, contains('searchBar.becomeFirstResponder()'));
+      expect(controller, contains('searchTask?.cancel()'));
+      expect(native, contains('website: nil, query: search'));
+      for (final locale in ['en', 'zh-Hans']) {
+        final resources =
+            File(
+              '$provider/$locale.lproj/Localizable.strings',
+            ).readAsStringSync();
+        expect(resources, contains('"autofill_search_hint"'));
+        expect(resources, contains('"autofill_no_matches"'));
+      }
+    },
+  );
 }

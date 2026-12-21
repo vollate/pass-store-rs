@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/autofill_search_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pars_autofill_sheet"
+    android:importantForAutofill="noExcludeDescendants"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp">
+
+        <TextView
+            android:id="@+id/autofill_search_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/autofill_search_title"
+            android:textColor="@color/pars_autofill_on_surface"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/autofill_search_cancel"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/autofill_cancel"
+            android:textColor="@color/pars_autofill_primary" />
+    </LinearLayout>
+
+    <EditText
+        android:id="@+id/autofill_search"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/pars_autofill_field_background"
+        android:hint="@string/autofill_search_hint"
+        android:imeOptions="actionSearch|flagNoPersonalizedLearning"
+        android:inputType="textNoSuggestions"
+        android:minHeight="56dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:saveEnabled="false"
+        android:singleLine="true"
+        android:textColor="@color/pars_autofill_on_surface"
+        android:textColorHint="@color/pars_autofill_on_surface_variant"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/autofill_search_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:gravity="center"
+        android:padding="16dp"
+        android:text="@string/autofill_no_matches_title"
+        android:textColor="@color/pars_autofill_on_surface_variant"
+        android:visibility="gone" />
+
+    <ListView
+        android:id="@+id/autofill_search_results"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>

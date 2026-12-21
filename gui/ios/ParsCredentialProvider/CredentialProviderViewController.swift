@@ -3,32 +3,84 @@ import LocalAuthentication
 import UIKit
 
 final class CredentialProviderViewController: ASCredentialProviderViewController {
+  private let navigationBar = UINavigationBar()
+  private let searchBar = UISearchBar()
   private let tableView = UITableView(frame: .zero, style: .insetGrouped)
   private var candidates: [ParsAutofillIosCandidate] = []
-  private var candidateGenerations: [String: String] = [:]
+  private var listState: ParsAutofillStoredState?
+  private var services: [String] = []
+  private var searchTask: Task<Void, Never>?
+  private var emptyMessage: String?
+  private var focusWhenVisible = false
   private var passphraseAttempts = 0
   private static let maxPassphraseAttempts = 3
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    view.backgroundColor = .systemGroupedBackground
+    searchBar.delegate = self
+    searchBar.searchBarStyle = .minimal
+    searchBar.placeholder = NSLocalizedString("autofill_search_hint", comment: "Search field")
+    searchBar.autocapitalizationType = .none
+    searchBar.autocorrectionType = .no
     tableView.dataSource = self
     tableView.delegate = self
-    tableView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(tableView)
+    tableView.keyboardDismissMode = .onDrag
+    for item in [navigationBar, searchBar, tableView] {
+      item.translatesAutoresizingMaskIntoConstraints = false
+      item.isHidden = true
+      view.addSubview(item)
+      NSLayoutConstraint.activate([
+        item.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+        item.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      ])
+    }
     NSLayoutConstraint.activate([
-      tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      tableView.topAnchor.constraint(equalTo: view.topAnchor),
-      tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      navigationBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      searchBar.topAnchor.constraint(equalTo: navigationBar.bottomAnchor),
+      tableView.topAnchor.constraint(equalTo: searchBar.bottomAnchor),
+      tableView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
     ])
   }
 
   override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
-    candidates = candidatesFor(serviceIdentifiers: serviceIdentifiers)
-    tableView.reloadData()
-    if candidates.isEmpty {
+    guard let state = ParsAutofillSharedState.loadState(),
+      state.storeRoot != nil, FileManager.default.fileExists(atPath: state.indexPath)
+    else {
       cancel(code: .credentialIdentityNotFound)
+      return
     }
+    loadViewIfNeeded()
+    listState = state
+    services = serviceIdentifiers.map(\.identifier)
+    let item = UINavigationItem(title: NSLocalizedString("autofill_search_title", comment: "Picker title"))
+    if let target = serviceIdentifiers.first {
+      let host = target.type == .URL ? URLComponents(string: target.identifier)?.host : target.identifier
+      if let host, !host.isEmpty {
+        item.title = String(format: NSLocalizedString("autofill_fill_for", comment: "Destination host"), host)
+      }
+    }
+    item.rightBarButtonItem = UIBarButtonItem(
+      title: NSLocalizedString("autofill_cancel", comment: "Dismisses the picker"),
+      style: .plain, target: self, action: #selector(cancelSelection))
+    navigationBar.items = [item]
+    navigationBar.isHidden = false
+    searchBar.isHidden = false
+    tableView.isHidden = false
+    searchBar.text = ""
+    search("")
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    if focusWhenVisible {
+      focusWhenVisible = false
+      searchBar.becomeFirstResponder()
+    }
+  }
+
+  @objc private func cancelSelection() {
+    cancel(code: .userCanceled)
   }
 
   override func provideCredentialWithoutUserInteraction(
@@ -49,39 +101,56 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     authenticateAndComplete(path: parsed.path, generation: parsed.generation)
   }
 
-  private func candidatesFor(
-    serviceIdentifiers: [ASCredentialServiceIdentifier]
-  ) -> [ParsAutofillIosCandidate] {
-    guard let state = ParsAutofillSharedState.loadState(),
-      let generation = state.generation
-    else { return [] }
-    candidateGenerations.removeAll()
-    var seen = Set<String>()
-    var result: [ParsAutofillIosCandidate] = []
-    for service in serviceIdentifiers {
-      let website = service.type == .domain || service.type == .URL ? service.identifier : nil
-      let candidates = ParsAutofillSharedState.performIfCurrent(
-        generation: generation,
-        load: { ParsAutofillSharedState.loadState() },
-        operation: {
-          ParsAutofillNative.queryCandidates(
-            indexPath: state.indexPath,
-            website: website,
-            query: service.identifier,
-            limit: 10)
-        }) ?? []
-      for candidate in candidates where seen.insert(candidate.path).inserted {
-        candidateGenerations[candidate.path] = generation
-        result.append(candidate)
+  private func search(_ text: String) {
+    guard let state = listState, let generation = state.generation else { return }
+    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let targets = services
+    searchTask?.cancel()
+    focusWhenVisible = false
+    emptyMessage = nil
+    candidates = []
+    tableView.reloadData()
+
+    searchTask = Task { [weak self] in
+      if !query.isEmpty { try? await Task.sleep(nanoseconds: 180_000_000) }
+      guard !Task.isCancelled else { return }
+      let results = await Task.detached {
+        ParsAutofillSharedState.performIfCurrent(
+          generation: generation,
+          load: { ParsAutofillSharedState.loadState() },
+          operation: {
+            ParsAutofillNative.listCandidates(
+              indexPath: state.indexPath, services: targets, search: query)
+          })
+      }.value
+      guard let self, !Task.isCancelled else { return }
+      guard let results, ParsAutofillSharedState.samePublication(state, ParsAutofillSharedState.loadState()) else {
+        self.cancel(code: .credentialIdentityNotFound)
+        return
       }
+      self.candidates = results
+      if results.isEmpty {
+        self.emptyMessage = NSLocalizedString("autofill_no_matches", comment: "Empty password list")
+        if query.isEmpty {
+          if self.view.window == nil {
+            self.focusWhenVisible = true
+          } else {
+            self.searchBar.becomeFirstResponder()
+          }
+        }
+      }
+      self.tableView.reloadData()
     }
-    return result
   }
 
   /// Autofill is not the app lock: it never asks for the Pars gesture or the
   /// device passcode. Biometrics only release the stored PGP passphrase when
   /// biometric unlock is enabled, as in the app; otherwise the passphrase is typed.
   private func authenticateAndComplete(path: String, generation: String) {
+    guard ParsAutofillSharedState.loadState()?.generation == generation else {
+      cancel(code: .credentialIdentityNotFound)
+      return
+    }
     let context = LAContext()
     context.localizedFallbackTitle = NSLocalizedString(
       "autofill_biometric_use_passphrase", comment: "Switches from biometrics to typing")
@@ -205,12 +274,17 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
           indexPath: state.indexPath,
           path: credential.path) ? true : nil
       })
+    guard ParsAutofillSharedState.loadState()?.generation == generation else {
+      cancel(code: .credentialIdentityNotFound)
+      return
+    }
     extensionContext.completeRequest(
       withSelectedCredential: passwordCredential,
       completionHandler: nil)
   }
 
   private func cancel(code: ASExtensionError.Code) {
+    searchTask?.cancel()
     extensionContext.cancelRequest(
       withError: NSError(
         domain: ASExtensionErrorDomain,
@@ -218,7 +292,21 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
   }
 }
 
+extension CredentialProviderViewController: UISearchBarDelegate {
+  func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+    search(searchText)
+  }
+
+  func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+    searchBar.resignFirstResponder()
+  }
+}
+
 extension CredentialProviderViewController: UITableViewDataSource, UITableViewDelegate {
+  func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    emptyMessage
+  }
+
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
     candidates.count
   }
@@ -229,19 +317,28 @@ extension CredentialProviderViewController: UITableViewDataSource, UITableViewDe
   ) -> UITableViewCell {
     let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
     let candidate = candidates[indexPath.row]
-    cell.textLabel?.text = candidate.displayName
-    cell.detailTextLabel?.text = candidate.username
+    var content = cell.defaultContentConfiguration()
+    content.text = candidate.path
+    content.secondaryText = candidate.username
+    cell.contentConfiguration = content
     cell.accessoryType = .disclosureIndicator
     return cell
   }
 
   func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
+    guard candidates.indices.contains(indexPath.row) else { return }
     let path = candidates[indexPath.row].path
-    guard let generation = candidateGenerations[path] else {
+    guard let state = listState, let generation = state.generation,
+      ParsAutofillSharedState.samePublication(state, ParsAutofillSharedState.loadState())
+    else {
       cancel(code: .credentialIdentityNotFound)
       return
     }
+    searchTask?.cancel()
+    view.endEditing(true)
+    tableView.allowsSelection = false
+    searchBar.isUserInteractionEnabled = false
     authenticateAndComplete(path: path, generation: generation)
   }
 }

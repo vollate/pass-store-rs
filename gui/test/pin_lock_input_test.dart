@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pars_gui/screens/onboarding/onboarding_screen.dart';
 import 'package:pars_gui/screens/security/lock_screen.dart';
 import 'package:pars_gui/screens/settings/settings_screen.dart';

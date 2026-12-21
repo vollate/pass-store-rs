@@ -6,9 +6,9 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `bounded_git_detail`, `clear_canonical_store`, `clone_git_repository`, `clone_store_inner`, `clone_target_present`, `configure_pgp_backend_inner`, `configured_upstream`, `create_local_store_inner`, `create_new_store_tree`, `default_ssh_dir`, `delete_local_store_inner`, `discard_incomplete_clone`, `disconnect_store_inner`, `ensure_git_trace`, `entry_ref`, `export_pgp_private_key_inner`, `git_failure`, `git_process_failure`, `git_ssh_command`, `import_local_store_inner`, `imported_key_kind`, `init_git_repository`, `initialize_store_recipients_inner`, `inspect_app_state_inner`, `inspect_git_mode`, `inspect_store`, `legacy_import_pgp_key_text`, `legacy_key_mutation_response`, `libgit2_trace`, `lifecycle_state`, `list_keys_inner`, `load_config_copy`, `load_config_for_mutation`, `normalize_store_root`, `normalized_keys`, `pgp_backend`, `pgp_import_source_label`, `pgp_key_identity_for_confirmation`, `pgp_key_import_response`, `pgp_key_matches`, `pgp_key_missing`, `pgp_key_record`, `pgp_preparation_failure`, `read_entry_inner`, `read_regular_gpg_id`, `remember_remote_host_key`, `removable_clone_target`, `remove_clone_target`, `rename_directory_noreplace`, `require_app_managed_root`, `require_canonical_store`, `require_empty_canonical_store`, `required_remote_url`, `run_git_command_response_owned`, `run_git_command_response`, `run_git_command_with_known_hosts`, `run_system_git_args_with_known_hosts`, `run_system_git`, `sanitize_git_text`, `sanitize_git_token`, `sanitized_remote_url`, `save_config_for_mutation`, `scp_style_remote`, `set_canonical_store`, `shell_single_quote`, `sibling_public_key_path`, `simple`, `ssh_identity_credential`, `status_code`, `store_failure`, `store_name`, `structured_git_commit`, `structured_git_list_remotes`, `structured_git_pull`, `structured_git_push`, `structured_git_remote_mutation`, `structured_git_response`, `structured_git_status`, `structured_or_system_remote_response`, `trace_git`, `validated_recipients`, `with_selected_known_hosts`, `write_new_gpg_id`, `write_private_text`
+// These functions are ignored because they are not marked as `pub`: `bounded_git_detail`, `clear_canonical_store`, `clone_git_repository`, `clone_store_inner`, `clone_target_present`, `configure_pgp_backend_inner`, `configured_upstream`, `create_local_store_inner`, `create_new_store_tree`, `default_ssh_dir`, `delete_local_store_inner`, `discard_incomplete_clone`, `disconnect_store_inner`, `ensure_git_trace`, `entry_ref`, `export_pgp_private_key_inner`, `git_failure`, `git_network_timeout`, `git_process_failure`, `git_ssh_command`, `import_local_store_inner`, `imported_key_kind`, `init_git_repository`, `initialize_store_recipients_inner`, `inspect_app_state_inner`, `inspect_git_mode`, `inspect_store`, `legacy_import_pgp_key_text`, `legacy_key_mutation_response`, `libgit2_trace`, `lifecycle_state`, `list_keys_inner`, `load_config_copy`, `load_config_for_mutation`, `normalize_store_root`, `normalized_keys`, `pgp_backend`, `pgp_import_source_label`, `pgp_key_identity_for_confirmation`, `pgp_key_import_response`, `pgp_key_matches`, `pgp_key_missing`, `pgp_key_record`, `pgp_preparation_failure`, `read_entry_inner`, `read_regular_gpg_id`, `remember_remote_host_key`, `removable_clone_target`, `remove_clone_target`, `rename_directory_noreplace`, `require_app_managed_root`, `require_canonical_store`, `require_empty_canonical_store`, `required_remote_url`, `run_git_command_response_owned`, `run_git_command_response`, `run_git_command_with_known_hosts`, `run_system_git_args_with_known_hosts`, `run_system_git`, `sanitize_git_text`, `sanitize_git_token`, `sanitized_remote_url`, `save_config_for_mutation`, `scp_style_remote`, `set_canonical_store`, `shell_single_quote`, `sibling_public_key_path`, `simple`, `ssh_identity_credential`, `status_code`, `store_failure`, `store_name`, `structured_git_commit`, `structured_git_list_remotes`, `structured_git_pull`, `structured_git_push`, `structured_git_remote_mutation`, `structured_git_response`, `structured_git_status`, `structured_or_system_remote_response`, `trace_git`, `validated_recipients`, `with_selected_known_hosts`, `write_new_gpg_id`, `write_private_text`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AddPgpKeyToGpgIdRequest`, `ConfiguredUpstream`, `DeletePgpKeyRequest`, `DeletePgpKeyResponse`, `ExportPgpKeyRequest`, `GitRemoteMutation`, `PgpKeyDeletionFailureKind`, `PgpKeyDeletionResultDto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `add_pgp_key_to_gpg_id`, `delete_pgp_key`, `export_pgp_private_key`, `export_pgp_public_key`, `import_pgp_private_key_file`, `import_pgp_private_key_text`, `import_pgp_public_key`
 
 Future<ConfigResponse> loadConfig({required LoadConfigRequest request}) =>
@@ -491,6 +491,7 @@ class BridgeFailure {
 
   /// Set only for PGP import failures, so Flutter can branch on the reason rather than the text.
   final PgpImportFailureKind? pgpImportKind;
+  final SshHostKeyDetails? sshHostKey;
 
   const BridgeFailure({
     required this.category,
@@ -498,6 +499,7 @@ class BridgeFailure {
     this.conflictKind,
     this.path,
     this.pgpImportKind,
+    this.sshHostKey,
   });
 
   @override
@@ -506,7 +508,8 @@ class BridgeFailure {
       message.hashCode ^
       conflictKind.hashCode ^
       path.hashCode ^
-      pgpImportKind.hashCode;
+      pgpImportKind.hashCode ^
+      sshHostKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -517,7 +520,8 @@ class BridgeFailure {
           message == other.message &&
           conflictKind == other.conflictKind &&
           path == other.path &&
-          pgpImportKind == other.pgpImportKind;
+          pgpImportKind == other.pgpImportKind &&
+          sshHostKey == other.sshHostKey;
 }
 
 enum BridgeFailureCategory {
@@ -532,6 +536,7 @@ enum BridgeFailureCategory {
   identityRequired,
   authenticationRequired,
   sshPassphraseRequired,
+  sshHostKeyRejected,
 }
 
 class ClearAutofillIndexRequest {
@@ -1487,7 +1492,7 @@ class GitRequest {
   /// Mobile only. Never logged, returned, or persisted by the bridge.
   final String? sshPassphrase;
 
-  /// How long a remote connect or a stalled read may take before this call fails.
+  /// How long a remote connect or a stalled read may take before that Git call fails.
   final int networkTimeoutMs;
 
   const GitRequest({
@@ -2805,6 +2810,41 @@ class SaveConfigRequest {
           runtimeType == other.runtimeType &&
           path == other.path &&
           configToml == other.configToml;
+}
+
+class SshHostKeyDetails {
+  final String host;
+  final int port;
+  final String algorithm;
+  final String fingerprint;
+  final bool isGithub;
+
+  const SshHostKeyDetails({
+    required this.host,
+    required this.port,
+    required this.algorithm,
+    required this.fingerprint,
+    required this.isGithub,
+  });
+
+  @override
+  int get hashCode =>
+      host.hashCode ^
+      port.hashCode ^
+      algorithm.hashCode ^
+      fingerprint.hashCode ^
+      isGithub.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SshHostKeyDetails &&
+          runtimeType == other.runtimeType &&
+          host == other.host &&
+          port == other.port &&
+          algorithm == other.algorithm &&
+          fingerprint == other.fingerprint &&
+          isGithub == other.isGithub;
 }
 
 enum StoreGitModeDto { disabled, local, remote, invalid }

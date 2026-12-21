@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pars_gui/models/password_entry.dart';
 import 'package:pars_gui/screens/onboarding/onboarding_screen.dart';
 import 'package:pars_gui/screens/security/lock_screen.dart';
@@ -12,31 +12,43 @@ import 'package:pars_gui/screens/vault/vault_screen.dart';
 import 'package:pars_gui/services/autofill_repository.dart';
 import 'package:pars_gui/services/fake_pars_repository.dart';
 import 'package:pars_gui/services/security_repository.dart';
+import 'package:pars_gui/services/ui_preferences_store.dart';
 
 import 'support/gui_test_harness.dart';
 
 void main() {
   const repository = FakeParsRepository();
+  final entry = repository.entries.singleWhere(
+    (entry) => entry.path == 'work/dev/github',
+  );
 
-  testWidgets('Vault compact English light visual baseline', (tester) async {
-    await configureGuiTestViewport(tester);
-    await tester.pumpWidget(
-      buildLocalizedTestApp(
-        child: VaultScreen(
-          vaultRepository: repository,
-          gitRepository: repository,
+  testWidgets(
+    'compact Vault opens a folder without exposing nested entries at root',
+    (tester) async {
+      await configureGuiTestViewport(tester);
+      await tester.pumpWidget(
+        buildLocalizedTestApp(
+          child: VaultScreen(
+            vaultRepository: repository,
+            gitRepository: repository,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/vault_compact_en_light.png'),
-    );
-  });
+      expect(find.text('Browse'), findsOneWidget);
+      expect(find.text('Stripe'), findsNothing);
+      await tester.tap(find.text('finance'));
+      await tester.pumpAndSettle();
 
-  testWidgets('Vault search compact Chinese dark visual baseline', (
+      expect(find.text('Browse: finance'), findsOneWidget);
+      expect(find.text('Stripe'), findsOneWidget);
+      expect(find.byTooltip('Copy password'), findsOneWidget);
+      expectNoFlutterOverflow(tester);
+    },
+  );
+
+  testWidgets('Chinese dark Vault restores a search and clears stale results', (
     tester,
   ) async {
     await configureGuiTestViewport(tester);
@@ -55,119 +67,128 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/vault_search_compact_zh_dark.png'),
-    );
-  });
-
-  testWidgets('entry detail compact English dark visual baseline', (
-    tester,
-  ) async {
-    await configureGuiTestViewport(tester);
-    final entry = repository.entries.firstWhere((entry) => !entry.isDirectory);
-    await tester.pumpWidget(
-      buildLocalizedTestApp(
-        brightness: Brightness.dark,
-        child: EntryDetailSheet(entry: entry, repository: repository),
-      ),
-    );
+    expect(find.text('搜索结果'), findsOneWidget);
+    expect(find.text('Stripe'), findsOneWidget);
+    expect(find.byTooltip('复制密码'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'no-such-entry');
     await tester.pumpAndSettle();
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/entry_detail_compact_en_dark.png'),
-    );
+    expect(find.text('Stripe'), findsNothing);
+    expect(find.text('没有符合搜索条件的条目。'), findsOneWidget);
+    expectNoFlutterOverflow(tester);
   });
 
-  testWidgets('entry detail error compact English visual baseline', (
-    tester,
-  ) async {
+  Future<void> pumpDetail(
+    WidgetTester tester,
+    FakeParsRepository source, {
+    Brightness brightness = Brightness.light,
+  }) async {
     await configureGuiTestViewport(tester);
-    final failing = _FailingVisualRepository();
-    final entry = failing.entries.firstWhere((entry) => !entry.isDirectory);
     await tester.pumpWidget(
       buildLocalizedTestApp(
-        child: EntryDetailSheet(entry: entry, repository: failing),
+        brightness: brightness,
+        child: EntryDetailSheet(entry: entry, repository: source),
       ),
     );
-    await tester.pumpAndSettle();
+  }
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/entry_detail_error_compact_en_light.png'),
-    );
-  });
-
-  testWidgets('entry detail loading compact English visual baseline', (
+  testWidgets('dark detail shows metadata but keeps the password masked', (
     tester,
   ) async {
-    await configureGuiTestViewport(tester);
-    final loading = _LoadingVisualRepository();
-    final entry = loading.entries.firstWhere((entry) => !entry.isDirectory);
-    await tester.pumpWidget(
-      buildLocalizedTestApp(
-        child: EntryDetailSheet(entry: entry, repository: loading),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/entry_detail_loading_compact_en_light.png'),
-    );
-    loading.complete();
+    await pumpDetail(tester, repository, brightness: Brightness.dark);
     await tester.pumpAndSettle();
+
+    expect(find.text(entry.path), findsOneWidget);
+    expect(find.text('Vollate'), findsOneWidget);
+    expect(find.text('Open URL'), findsOneWidget);
+    expect(find.text('s3cret-github'), findsNothing);
+    expect(find.byTooltip('Reveal'), findsOneWidget);
+    expectNoFlutterOverflow(tester);
   });
 
-  testWidgets('Settings compact Chinese light visual baseline', (tester) async {
-    await configureGuiTestViewport(tester);
-    await tester.pumpWidget(
-      buildLocalizedTestApp(
-        locale: const Locale('zh'),
-        child: SettingsScreen(
-          settingsRepository: repository,
-          keyRepository: repository,
-          gitRepository: repository,
-          securityRepository: InMemorySecurityRepository(),
-          autofillRepository: FakeAutofillRepository(),
-          vaultRepository: repository,
+  testWidgets('failed decryption offers a retry instead of secret actions', (
+    tester,
+  ) async {
+    final source = _PendingReadRepository();
+    await pumpDetail(tester, source);
+    source.firstRead.completeError(StateError('read failed'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not decrypt entry'), findsOneWidget);
+    expect(find.text('Copy password'), findsNothing);
+    expect(find.byTooltip('Reveal'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Retry'), findsNothing);
+    expect(find.byTooltip('Reveal'), findsOneWidget);
+    expectNoFlutterOverflow(tester);
+  });
+
+  testWidgets('detail actions appear only after decryption finishes', (
+    tester,
+  ) async {
+    final source = _PendingReadRepository();
+    await pumpDetail(tester, source);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Copy password'), findsNothing);
+    expect(find.byTooltip('Reveal'), findsNothing);
+
+    source.firstRead.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Copy password'), findsOneWidget);
+    expectNoFlutterOverflow(tester);
+  });
+
+  for (final viewport in [
+    GuiTestViewport.compactPhone,
+    GuiTestViewport.expanded,
+  ]) {
+    final compact = viewport == GuiTestViewport.compactPhone;
+    testWidgets('Settings adapts the language picker to ${viewport.name}', (
+      tester,
+    ) async {
+      await configureGuiTestViewport(tester, viewport: viewport);
+      AppLocalePreference? selected;
+      await tester.pumpWidget(
+        buildLocalizedTestApp(
+          locale: compact ? const Locale('zh') : const Locale('en'),
+          brightness: compact ? Brightness.light : Brightness.dark,
+          child: SettingsScreen(
+            settingsRepository: repository,
+            keyRepository: repository,
+            gitRepository: repository,
+            securityRepository: InMemorySecurityRepository(),
+            autofillRepository: FakeAutofillRepository(),
+            vaultRepository: repository,
+            onLocalePreferenceChanged: (value) async => selected = value,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(compact ? '语言' : 'Language'));
+      await tester.pumpAndSettle();
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/settings_compact_zh_light.png'),
-    );
-  });
-
-  testWidgets('Settings expanded English dark visual baseline', (tester) async {
-    await configureGuiTestViewport(tester, viewport: GuiTestViewport.expanded);
-    await tester.pumpWidget(
-      buildLocalizedTestApp(
-        brightness: Brightness.dark,
-        child: SettingsScreen(
-          settingsRepository: repository,
-          keyRepository: repository,
-          gitRepository: repository,
-          securityRepository: InMemorySecurityRepository(),
-          autofillRepository: FakeAutofillRepository(),
-          vaultRepository: repository,
+      final picker = find.byType(compact ? BottomSheet : Dialog);
+      await tester.tap(
+        find.descendant(
+          of: picker,
+          matching: find.text(compact ? '英语' : 'English'),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      expect(selected, AppLocalePreference.english);
+      expect(picker, findsNothing);
+      expectNoFlutterOverflow(tester);
+    });
+  }
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/settings_expanded_en_dark.png'),
-    );
-  });
-
-  testWidgets('onboarding compact Chinese visual baseline', (tester) async {
+  testWidgets('Chinese onboarding asks for confirmation before saving a PIN', (
+    tester,
+  ) async {
     await configureGuiTestViewport(tester);
+    final security = InMemorySecurityRepository();
     await tester.pumpWidget(
       buildLocalizedTestApp(
         locale: const Locale('zh'),
@@ -175,20 +196,25 @@ void main() {
           onComplete: () {},
           settingsRepository: repository,
           keyRepository: repository,
-          securityRepository: InMemorySecurityRepository(),
+          securityRepository: security,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/onboarding_compact_zh_light.png'),
-    );
+    expect(find.text('设置 PIN 码锁'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await _tapPin(tester, '123456');
+    expect(find.text('PIN 码已输入，请再确认一次。'), findsOneWidget);
+    expect(security.hasPinVerifier, isFalse);
+    expectNoFlutterOverflow(tester);
   });
 
-  testWidgets('lock compact Chinese dark visual baseline', (tester) async {
+  testWidgets('Chinese dark lock screen accepts a retry after a wrong PIN', (
+    tester,
+  ) async {
     await configureGuiTestViewport(tester);
+    var unlocked = false;
     await tester.pumpWidget(
       buildLocalizedTestApp(
         locale: const Locale('zh'),
@@ -196,41 +222,36 @@ void main() {
         child: LockScreen(
           securityRepository: InMemorySecurityRepository.withPin('123456'),
           unlockWithBiometrics: () async => false,
-          onUnlocked: () {},
+          onUnlocked: () => unlocked = true,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/lock_compact_zh_dark.png'),
-    );
+    expect(find.text('解锁 Pars'), findsOneWidget);
+    await _tapPin(tester, '654321');
+    expect(unlocked, isFalse);
+    expect(find.text('PIN 码错误'), findsOneWidget);
+    await _tapPin(tester, '123456');
+    expect(unlocked, isTrue);
+    expectNoFlutterOverflow(tester);
   });
 }
 
-class _FailingVisualRepository extends FakeParsRepository {
-  @override
-  Future<SecretContent> readEntry(PasswordEntry entry) async {
-    throw StateError('visual failure');
+Future<void> _tapPin(WidgetTester tester, String pin) async {
+  for (final digit in pin.split('')) {
+    await tester.tap(find.byKey(Key('pin-key-$digit')));
+    await tester.pump();
   }
+  await tester.pumpAndSettle();
 }
 
-class _LoadingVisualRepository extends FakeParsRepository {
-  final Completer<SecretContent> _completer = Completer<SecretContent>();
+class _PendingReadRepository extends FakeParsRepository {
+  final firstRead = Completer<void>();
 
   @override
-  Future<SecretContent> readEntry(PasswordEntry entry) => _completer.future;
-
-  void complete() {
-    if (!_completer.isCompleted) {
-      _completer.complete(
-        const SecretContent(
-          password: 'loaded',
-          fields: <ParsedSecretField>[],
-          rawNotes: '',
-        ),
-      );
-    }
+  Future<SecretContent> readEntry(PasswordEntry entry) async {
+    if (!firstRead.isCompleted) await firstRead.future;
+    return super.readEntry(entry);
   }
 }

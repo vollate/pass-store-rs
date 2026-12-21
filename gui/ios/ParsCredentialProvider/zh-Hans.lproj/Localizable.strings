@@ -5,3 +5,7 @@
 "autofill_passphrase_hint" = "PGP 密码";
 "autofill_passphrase_unlock" = "解锁条目";
 "autofill_cancel" = "取消";
+"autofill_search_title" = "搜索 Pars 密码";
+"autofill_fill_for" = "填充到 %@";
+"autofill_search_hint" = "搜索路径或用户名";
+"autofill_no_matches" = "没有匹配的密码";

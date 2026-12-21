@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.OutcomeReceiver
+import android.service.credentials.Action
 import android.service.credentials.BeginCreateCredentialRequest
 import android.service.credentials.BeginCreateCredentialResponse
 import android.service.credentials.BeginGetCredentialRequest
@@ -18,6 +19,7 @@ import android.service.credentials.BeginGetCredentialResponse
 import android.service.credentials.ClearCredentialStateRequest
 import android.service.credentials.CredentialEntry
 import android.service.credentials.CredentialProviderService
+import top.vollate.pars_gui.R
 
 @TargetApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 class ParsCredentialProviderService : CredentialProviderService() {
@@ -39,22 +41,26 @@ class ParsCredentialProviderService : CredentialProviderService() {
             return
         }
 
-        val candidates =
+        val origin = request.callingAppInfo?.origin
+        val appName = ParsAutofillAppName.resolve(this, request.callingAppInfo?.packageName)
+        val matches =
             ParsAutofillNativeBridge.queryCandidates(
                 context = this,
-                website = request.callingAppInfo?.origin,
-                appName = ParsAutofillAppName.resolve(
-                    this,
-                    request.callingAppInfo?.packageName,
-                ),
+                website = origin,
+                appName = appName,
                 query = null,
                 limit = 5,
             )
         val response = BeginGetCredentialResponse.Builder()
-        for (option in options) {
-            for (candidate in candidates) {
-                response.addCredentialEntry(CredentialEntry(option, credentialSlice(candidate)))
+        if (matches != null && !cancellationSignal.isCanceled) {
+            for (option in options) {
+                for (candidate in matches.candidates) {
+                    val slice = credentialSlice(candidate, matches.generation)
+                    response.addCredentialEntry(CredentialEntry(option, slice))
+                }
             }
+            val target = origin?.let { Uri.parse(it).host } ?: appName
+            response.addAction(searchAction(matches.generation, target))
         }
         callback.onResult(response.build())
     }
@@ -75,24 +81,40 @@ class ParsCredentialProviderService : CredentialProviderService() {
         callback.onResult(null)
     }
 
-    private fun credentialSlice(candidate: ParsAutofillCandidate): Slice {
+    private fun searchAction(generation: String, target: String?): Action {
+        val pendingIntent = ParsAutofillUnlockActivity.pendingIntent(
+            context = this,
+            requestCode = generation.hashCode(),
+            intent = ParsAutofillUnlockActivity.credentialIntent(this, null, generation, target),
+        )
+        // The system selector reads the AndroidX provider Action slice contract.
+        val prefix = "androidx.credentials.provider.action."
+        val builder = Slice.Builder(Uri.EMPTY, SliceSpec("Action", 0))
+            .addText(getString(R.string.autofill_search_title), null, listOf(prefix + "HINT_ACTION_TITLE"))
+        val action = Slice.Builder(builder)
+            .addHints(listOf(prefix + "SLICE_HINT_PENDING_INTENT"))
+            .build()
+        return Action(builder.addAction(pendingIntent, action, null).build())
+    }
+
+    private fun credentialSlice(candidate: ParsAutofillCandidate, generation: String): Slice {
         val uri =
             Uri.Builder()
                 .scheme("content")
                 .authority(packageName)
                 .appendPath("credential")
                 .appendPath(candidate.path.hashCode().toString())
-                .appendPath(candidate.generation)
+                .appendPath(generation)
                 .build()
         val pendingIntent =
             ParsAutofillUnlockActivity.pendingIntent(
                 context = this,
-                requestCode = 31 * candidate.path.hashCode() + candidate.generation.hashCode(),
+                requestCode = 31 * candidate.path.hashCode() + generation.hashCode(),
                 intent =
                     ParsAutofillUnlockActivity.credentialIntent(
                         this,
                         candidate.path,
-                        candidate.generation,
+                        generation,
                     ),
             )
         val actionSlice =

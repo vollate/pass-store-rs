@@ -23,6 +23,22 @@ void main() {
       expect(content.rawNotes, isEmpty);
     });
 
+    test(
+      'all editable fields and both Android spellings round-trip as metadata',
+      () {
+        final keys = [...PassEntryParser.fieldKeys, 'android_package'];
+        expect(
+          keys,
+          containsAll(['service', 'android-package', 'login', 'url']),
+        );
+        final content = PassEntryParser.parse(
+          ['secret', for (final key in keys) '$key: value'].join('\n'),
+        );
+        expect(content.fields.map((field) => field.key), keys);
+        expect(content.rawNotes, isEmpty);
+      },
+    );
+
     test('preserves unknown metadata as raw notes', () {
       final content = PassEntryParser.parse(
         'hunter2\nsecurity question answer\nproject=demo',

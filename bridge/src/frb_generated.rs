@@ -2607,12 +2607,14 @@ impl SseDecode for crate::api::BridgeFailure {
         let mut var_path = <Option<String>>::sse_decode(deserializer);
         let mut var_pgpImportKind =
             <Option<crate::api::PgpImportFailureKind>>::sse_decode(deserializer);
+        let mut var_sshHostKey = <Option<crate::api::SshHostKeyDetails>>::sse_decode(deserializer);
         return crate::api::BridgeFailure {
             category: var_category,
             message: var_message,
             conflict_kind: var_conflictKind,
             path: var_path,
             pgp_import_kind: var_pgpImportKind,
+            ssh_host_key: var_sshHostKey,
         };
     }
 }
@@ -2633,6 +2635,7 @@ impl SseDecode for crate::api::BridgeFailureCategory {
             8 => crate::api::BridgeFailureCategory::IdentityRequired,
             9 => crate::api::BridgeFailureCategory::AuthenticationRequired,
             10 => crate::api::BridgeFailureCategory::SshPassphraseRequired,
+            11 => crate::api::BridgeFailureCategory::SshHostKeyRejected,
             _ => unreachable!("Invalid variant for BridgeFailureCategory: {}", inner),
         };
     }
@@ -4013,6 +4016,17 @@ impl SseDecode for Option<crate::api::PgpKeyInspectionDto> {
     }
 }
 
+impl SseDecode for Option<crate::api::SshHostKeyDetails> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::SshHostKeyDetails>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::StoreGitModeDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4229,6 +4243,24 @@ impl SseDecode for crate::api::SaveConfigRequest {
     }
 }
 
+impl SseDecode for crate::api::SshHostKeyDetails {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_host = <String>::sse_decode(deserializer);
+        let mut var_port = <u16>::sse_decode(deserializer);
+        let mut var_algorithm = <String>::sse_decode(deserializer);
+        let mut var_fingerprint = <String>::sse_decode(deserializer);
+        let mut var_isGithub = <bool>::sse_decode(deserializer);
+        return crate::api::SshHostKeyDetails {
+            host: var_host,
+            port: var_port,
+            algorithm: var_algorithm,
+            fingerprint: var_fingerprint,
+            is_github: var_isGithub,
+        };
+    }
+}
+
 impl SseDecode for crate::api::StoreGitModeDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4264,6 +4296,13 @@ impl SseDecode for crate::api::StoreStatusDto {
             pgp_key_missing: var_pgpKeyMissing,
             issues: var_issues,
         };
+    }
+}
+
+impl SseDecode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u16::<NativeEndian>().unwrap()
     }
 }
 
@@ -4582,6 +4621,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::BridgeFailure {
             self.conflict_kind.into_into_dart().into_dart(),
             self.path.into_into_dart().into_dart(),
             self.pgp_import_kind.into_into_dart().into_dart(),
+            self.ssh_host_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4607,6 +4647,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::BridgeFailureCategory {
             Self::IdentityRequired => 8.into_dart(),
             Self::AuthenticationRequired => 9.into_dart(),
             Self::SshPassphraseRequired => 10.into_dart(),
+            Self::SshHostKeyRejected => 11.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -6487,6 +6528,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::SaveConfigRequest>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::SshHostKeyDetails {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.host.into_into_dart().into_dart(),
+            self.port.into_into_dart().into_dart(),
+            self.algorithm.into_into_dart().into_dart(),
+            self.fingerprint.into_into_dart().into_dart(),
+            self.is_github.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::SshHostKeyDetails {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::SshHostKeyDetails>
+    for crate::api::SshHostKeyDetails
+{
+    fn into_into_dart(self) -> crate::api::SshHostKeyDetails {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::StoreGitModeDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -6660,6 +6722,7 @@ impl SseEncode for crate::api::BridgeFailure {
         <Option<String>>::sse_encode(self.conflict_kind, serializer);
         <Option<String>>::sse_encode(self.path, serializer);
         <Option<crate::api::PgpImportFailureKind>>::sse_encode(self.pgp_import_kind, serializer);
+        <Option<crate::api::SshHostKeyDetails>>::sse_encode(self.ssh_host_key, serializer);
     }
 }
 
@@ -6679,6 +6742,7 @@ impl SseEncode for crate::api::BridgeFailureCategory {
                 crate::api::BridgeFailureCategory::IdentityRequired => 8,
                 crate::api::BridgeFailureCategory::AuthenticationRequired => 9,
                 crate::api::BridgeFailureCategory::SshPassphraseRequired => 10,
+                crate::api::BridgeFailureCategory::SshHostKeyRejected => 11,
                 _ => {
                     unimplemented!("");
                 }
@@ -7752,6 +7816,16 @@ impl SseEncode for Option<crate::api::PgpKeyInspectionDto> {
     }
 }
 
+impl SseEncode for Option<crate::api::SshHostKeyDetails> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::SshHostKeyDetails>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::StoreGitModeDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7914,6 +7988,17 @@ impl SseEncode for crate::api::SaveConfigRequest {
     }
 }
 
+impl SseEncode for crate::api::SshHostKeyDetails {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.host, serializer);
+        <u16>::sse_encode(self.port, serializer);
+        <String>::sse_encode(self.algorithm, serializer);
+        <String>::sse_encode(self.fingerprint, serializer);
+        <bool>::sse_encode(self.is_github, serializer);
+    }
+}
+
 impl SseEncode for crate::api::StoreGitModeDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7943,6 +8028,13 @@ impl SseEncode for crate::api::StoreStatusDto {
         <crate::api::StoreGitModeDto>::sse_encode(self.git_mode, serializer);
         <bool>::sse_encode(self.pgp_key_missing, serializer);
         <Vec<String>>::sse_encode(self.issues, serializer);
+    }
+}
+
+impl SseEncode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_u16::<NativeEndian>(self).unwrap();
     }
 }
 

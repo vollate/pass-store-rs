@@ -25,6 +25,45 @@ class ParsAutofillStateGateTest {
     }
 
     @Test
+    fun emptyMatchesAllowSearchOnlyForTheSamePublication() {
+        val index = Files.createTempFile("pars-autofill-search", ".json").toFile()
+        try {
+            val state = ParsAutofillState(true, "/config", index.path, "/store", null, "a")
+            var current = state
+            fun search(generation: String, native: (String) -> String) =
+                ParsAutofillNativeBridge.queryCandidatesWith(
+                    website = null,
+                    appName = null,
+                    query = "alice",
+                    limit = 100,
+                    stateReader = { current },
+                    nativeQuery = native,
+                    expectedGeneration = generation,
+                )
+
+            val empty = requireNotNull(search("a") { """{"candidates":[]}""" })
+            assertTrue(empty.candidates.isEmpty())
+            val manual = search(empty.generation) {
+                val request = JSONObject(it)
+                assertEquals("alice", request.getString("query"))
+                assertTrue(request.isNull("website"))
+                assertTrue(request.isNull("appName"))
+                assertFalse(request.has("passphrase"))
+                """{"candidates":[{"path":"site/alice","displayName":"site","username":"alice","matchKind":"fallback"}]}"""
+            }
+            assertEquals("site/alice", manual?.candidates?.single()?.path)
+            assertNull(search("a") { """{"error":{"category":"StoreError"},"candidates":[]}""" })
+            assertNull(search("a") {
+                current = state.copy(generation = "b")
+                """{"candidates":[]}"""
+            })
+            assertNull(search("a") { error("stale query must not run") })
+        } finally {
+            index.delete()
+        }
+    }
+
+    @Test
     fun tombstoneDuringCredentialResolutionReturnsNothing() {
         val directory = Files.createTempDirectory("pars-autofill-gate").toFile()
         try {

@@ -38,6 +38,7 @@ import top.vollate.pars_gui.R
 class ParsAutofillUnlockActivity : Activity() {
     private var cancellationSignal: CancellationSignal? = null
     private val resolver: ExecutorService = Executors.newSingleThreadExecutor()
+    private var selectedPath: String? = null
     private var attempts = 0
     private var biometricStarted = false
     private var biometricSucceeded = false
@@ -55,33 +56,41 @@ class ParsAutofillUnlockActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.getStringExtra(EXTRA_MODE) == MODE_NO_MATCHES) {
-            Toast.makeText(
-                this,
-                getString(R.string.autofill_no_matches_toast),
-                Toast.LENGTH_SHORT,
-            ).show()
-            finishCanceled()
-            return
-        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             Log.w(TAG, "Autofill unlock needs Android P or newer, got ${Build.VERSION.SDK_INT}")
             finishCanceled()
             return
         }
-        if (intent.getStringExtra(EXTRA_PATH) == null ||
-            intent.getStringExtra(EXTRA_GENERATION) == null
-        ) {
-            finishCanceled()
-            return
-        }
-        // An autofill session on this sheet would make Pars answer its own
-        // passphrase field and strand the requesting app's session.
+        val generation = intent.getStringExtra(EXTRA_GENERATION) ?: return finishCanceled()
+
+        // Never start another Autofill session in the picker or passphrase sheet.
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        val path = intent.getStringExtra(EXTRA_PATH)
+        if (path == null) {
+            if (!ParsAutofillNativeBridge.isCurrent(this, generation)) return finishCanceled()
+            showAutofillSearch(
+                generation = generation,
+                target = intent.getStringExtra(EXTRA_TARGET),
+                executor = resolver,
+                onCancel = ::finishCanceled,
+                onSelect = { beginUnlock(it, generation) },
+            )
+        } else {
+            beginUnlock(path, generation)
+        }
+    }
+
+    private fun beginUnlock(path: String, generation: String) {
+        if (isFinishing || selectedPath != null) return
+        if (!ParsAutofillNativeBridge.isCurrent(this, generation)) return finishCanceled()
+        selectedPath = path
         setContentView(R.layout.pars_autofill_passphrase)
         bindSheet()
         if (!ParsAutofillNativeBridge.offersBiometricUnlock(this) || !biometricReady()) {
             showPassphraseSheet(error = null)
+        } else if (hasWindowFocus()) {
+            // The picker already held focus; there may be no new focus event.
+            startBiometrics()
         }
     }
 
@@ -90,7 +99,7 @@ class ParsAutofillUnlockActivity : Activity() {
     // the first window focus instead of starting during onCreate.
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || isFinishing) {
+        if (!hasFocus || isFinishing || selectedPath == null) {
             return
         }
         // The IME only attaches to a focused window, so the keyboard is requested
@@ -99,6 +108,10 @@ class ParsAutofillUnlockActivity : Activity() {
             showKeyboard()
             return
         }
+        startBiometrics()
+    }
+
+    private fun startBiometrics() {
         if (biometricStarted) {
             return
         }
@@ -126,8 +139,7 @@ class ParsAutofillUnlockActivity : Activity() {
         unlockButton = findViewById(R.id.autofill_passphrase_unlock)
         unlockProgress = findViewById(R.id.autofill_passphrase_progress)
         unlockIcon = findViewById(R.id.autofill_passphrase_icon)
-        findViewById<TextView>(R.id.autofill_passphrase_path).text =
-            intent.getStringExtra(EXTRA_PATH)
+        findViewById<TextView>(R.id.autofill_passphrase_path).text = selectedPath
 
         scrim.setOnClickListener { if (sheetShown) finishCanceled() }
         unlockButton.setOnClickListener { submitPassphrase() }
@@ -182,7 +194,7 @@ class ParsAutofillUnlockActivity : Activity() {
         val promptBuilder =
             BiometricPrompt.Builder(this)
                 .setTitle(getString(R.string.autofill_biometric_title))
-                .setSubtitle(intent.getStringExtra(EXTRA_PATH).orEmpty())
+                .setSubtitle(selectedPath.orEmpty())
                 .setNegativeButton(
                     getString(R.string.autofill_biometric_use_passphrase),
                     mainExecutor,
@@ -263,7 +275,7 @@ class ParsAutofillUnlockActivity : Activity() {
     // Decryption runs off the UI thread; a typed passphrase is used for this
     // single request and never persisted.
     private fun resolve(passphrase: String?) {
-        val path = intent.getStringExtra(EXTRA_PATH) ?: return finishCanceled()
+        val path = selectedPath ?: return finishCanceled()
         val generation = intent.getStringExtra(EXTRA_GENERATION) ?: return finishCanceled()
         setResolving(true)
         resolver.execute {
@@ -283,12 +295,14 @@ class ParsAutofillUnlockActivity : Activity() {
     ) {
         Log.i(TAG, "Autofill resolution: ${resolution::class.simpleName}, typed=$typed")
         when (resolution) {
-            is ParsAutofillResolution.Resolved ->
+            is ParsAutofillResolution.Resolved -> {
+                if (!ParsAutofillNativeBridge.isCurrent(this, generation)) return finishCanceled()
                 when (intent.getStringExtra(EXTRA_MODE)) {
                     MODE_AUTOFILL -> finishAutofill(resolution.credential, generation)
                     MODE_CREDENTIAL -> finishCredentialManager(resolution.credential, generation)
                     else -> finishCanceled()
                 }
+            }
             ParsAutofillResolution.PassphraseRequired -> {
                 passphraseInput.text.clear()
                 if (typed && attempts >= MAX_PASSPHRASE_ATTEMPTS) {
@@ -365,8 +379,8 @@ class ParsAutofillUnlockActivity : Activity() {
     private fun finishCredentialManager(credential: ParsAutofillCredential, generation: String) {
         val data =
             Bundle().apply {
-                putString("android.credentials.BUNDLE_KEY_ID", credential.username)
-                putString("android.credentials.BUNDLE_KEY_PASSWORD", credential.password)
+                putString("androidx.credentials.BUNDLE_KEY_ID", credential.username)
+                putString("androidx.credentials.BUNDLE_KEY_PASSWORD", credential.password)
             }
         val response = GetCredentialResponse(Credential(Credential.TYPE_PASSWORD_CREDENTIAL, data))
         ParsAutofillNativeBridge.recordCompletion(this, credential.path, generation)
@@ -401,18 +415,19 @@ class ParsAutofillUnlockActivity : Activity() {
         private const val EXTRA_GENERATION = "top.vollate.pars_gui.autofill.GENERATION"
         private const val EXTRA_USERNAME_ID = "top.vollate.pars_gui.autofill.USERNAME_ID"
         private const val EXTRA_PASSWORD_ID = "top.vollate.pars_gui.autofill.PASSWORD_ID"
+        private const val EXTRA_TARGET = "top.vollate.pars_gui.autofill.TARGET"
         private const val MODE_AUTOFILL = "autofill"
         private const val MODE_CREDENTIAL = "credential"
-        private const val MODE_NO_MATCHES = "no_matches"
         private const val MAX_PASSPHRASE_ATTEMPTS = 3
         private const val SHEET_ANIMATION_MS = 220L
 
         fun autofillIntent(
             context: Context,
-            path: String,
+            path: String?,
             generation: String,
             usernameId: AutofillId?,
             passwordId: AutofillId?,
+            target: String?,
         ): Intent =
             Intent(context, ParsAutofillUnlockActivity::class.java)
                 .putExtra(EXTRA_MODE, MODE_AUTOFILL)
@@ -420,16 +435,19 @@ class ParsAutofillUnlockActivity : Activity() {
                 .putExtra(EXTRA_GENERATION, generation)
                 .putExtra(EXTRA_USERNAME_ID, usernameId)
                 .putExtra(EXTRA_PASSWORD_ID, passwordId)
+                .putExtra(EXTRA_TARGET, target)
 
-        fun credentialIntent(context: Context, path: String, generation: String): Intent =
+        fun credentialIntent(
+            context: Context,
+            path: String?,
+            generation: String,
+            target: String? = null,
+        ): Intent =
             Intent(context, ParsAutofillUnlockActivity::class.java)
                 .putExtra(EXTRA_MODE, MODE_CREDENTIAL)
+                .putExtra(EXTRA_TARGET, target)
                 .putExtra(EXTRA_PATH, path)
                 .putExtra(EXTRA_GENERATION, generation)
-
-        fun noMatchesIntent(context: Context): Intent =
-            Intent(context, ParsAutofillUnlockActivity::class.java)
-                .putExtra(EXTRA_MODE, MODE_NO_MATCHES)
 
         fun pendingIntent(
             context: Context,

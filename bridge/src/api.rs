@@ -121,6 +121,16 @@ pub enum BridgeFailureCategory {
     IdentityRequired,
     AuthenticationRequired,
     SshPassphraseRequired,
+    SshHostKeyRejected,
+}
+
+#[derive(Debug, Clone)]
+pub struct SshHostKeyDetails {
+    pub host: String,
+    pub port: u16,
+    pub algorithm: String,
+    pub fingerprint: String,
+    pub is_github: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -131,6 +141,7 @@ pub struct BridgeFailure {
     pub path: Option<String>,
     /// Set only for PGP import failures, so Flutter can branch on the reason rather than the text.
     pub pgp_import_kind: Option<PgpImportFailureKind>,
+    pub ssh_host_key: Option<SshHostKeyDetails>,
 }
 
 #[derive(Debug, Clone)]
@@ -263,6 +274,7 @@ impl From<CoreError> for BridgeFailure {
                 conflict_kind: Some(format!("{:?}", conflict.kind)),
                 path: Some(conflict.path),
                 pgp_import_kind: None,
+                ssh_host_key: None,
             },
             CoreError::UnsupportedPlatform(message) => {
                 Self::simple(BridgeFailureCategory::UnsupportedPlatform, message)
@@ -295,6 +307,7 @@ impl From<PgpImportError> for BridgeFailure {
             conflict_kind: None,
             path: None,
             pgp_import_kind: Some(kind),
+            ssh_host_key: None,
         }
     }
 }
@@ -328,7 +341,14 @@ impl From<PgpKeyDeletionResult> for PgpKeyDeletionResultDto {
 
 impl BridgeFailure {
     fn simple(category: BridgeFailureCategory, message: String) -> Self {
-        Self { category, message, conflict_kind: None, path: None, pgp_import_kind: None }
+        Self {
+            category,
+            message,
+            conflict_kind: None,
+            path: None,
+            pgp_import_kind: None,
+            ssh_host_key: None,
+        }
     }
 }
 
@@ -1652,6 +1672,7 @@ pub async fn run_git_args(request: GitArgsRequest) -> GitCommandResponse {
                 conflict_kind: None,
                 path: None,
                 pgp_import_kind: None,
+                ssh_host_key: None,
             }),
         };
     }

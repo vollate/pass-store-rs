@@ -1,6 +1,6 @@
 package top.vollate.pars_gui.autofill
 
-import android.content.IntentSender
+import android.os.Build
 import android.os.CancellationSignal
 import android.service.autofill.AutofillService
 import android.service.autofill.Dataset
@@ -8,9 +8,9 @@ import android.service.autofill.FillCallback
 import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
-import android.view.autofill.AutofillId
 import android.service.autofill.SaveRequest
 import android.view.autofill.AutofillValue
+import java.util.regex.Pattern
 import top.vollate.pars_gui.R
 
 class ParsAutofillService : AutofillService() {
@@ -19,7 +19,7 @@ class ParsAutofillService : AutofillService() {
         cancellationSignal: CancellationSignal,
         callback: FillCallback,
     ) {
-        if (cancellationSignal.isCanceled) {
+        if (cancellationSignal.isCanceled || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             callback.onSuccess(null)
             return
         }
@@ -37,7 +37,7 @@ class ParsAutofillService : AutofillService() {
             return
         }
 
-        val candidates =
+        val matches =
             ParsAutofillNativeBridge.queryCandidates(
                 context = this,
                 website = parsed.website,
@@ -45,15 +45,18 @@ class ParsAutofillService : AutofillService() {
                 query = parsed.query,
                 limit = 5,
             )
-        if (candidates.isEmpty()) {
-            callback.onSuccess(noMatchesResponse(parsed))
+        if (matches == null || cancellationSignal.isCanceled) {
+            callback.onSuccess(null)
             return
         }
 
         val response = FillResponse.Builder()
-        for (candidate in candidates) {
-            response.addDataset(datasetFor(candidate, parsed))
+        for (candidate in matches.candidates) {
+            response.addDataset(datasetFor(parsed, matches, candidate))
         }
+        // Search is an authenticated dataset, not response-level authentication:
+        // the picker returns a Dataset directly to the original form.
+        response.addDataset(datasetFor(parsed, matches, candidate = null))
         callback.onSuccess(response.build())
     }
 
@@ -85,67 +88,51 @@ class ParsAutofillService : AutofillService() {
     }
 
     @Suppress("DEPRECATION")
-    private fun noMatchesResponse(parsed: ParsedAutofillRequest): FillResponse {
-        val ids =
-            listOfNotNull(parsed.usernameId, parsed.passwordId)
-                .distinct()
-                .toTypedArray<AutofillId>()
-        val target = parsed.website ?: parsed.appName ?: getString(R.string.app_name)
-        val presentation =
-            ParsAutofillUnlockActivity.presentation(
-                context = this,
-                title = getString(R.string.autofill_no_matches_title),
-                subtitle = target,
-            )
-        val intent = ParsAutofillUnlockActivity.noMatchesIntent(this)
-        val authentication =
-            ParsAutofillUnlockActivity.pendingIntent(
-                context = this,
-                requestCode = NO_MATCH_REQUEST_CODE,
-                intent = intent,
-            ).intentSender
-        return FillResponse.Builder()
-            .setAuthentication(ids, authentication, presentation)
-            .build()
-    }
-
     private fun datasetFor(
-        candidate: ParsAutofillCandidate,
         parsed: ParsedAutofillRequest,
+        matches: ParsAutofillMatches,
+        candidate: ParsAutofillCandidate?,
     ): Dataset {
+        val target = parsed.website ?: parsed.appName
         val presentation =
             ParsAutofillUnlockActivity.presentation(
                 context = this,
-                title = getString(R.string.autofill_candidate_title, candidate.displayName),
-                subtitle = candidate.username,
+                title = if (candidate == null) {
+                    getString(R.string.autofill_search_title)
+                } else {
+                    getString(R.string.autofill_candidate_title, candidate.displayName)
+                },
+                subtitle = when {
+                    candidate != null -> candidate.username
+                    matches.candidates.isEmpty() -> getString(R.string.autofill_no_matches_title)
+                    else -> target ?: getString(R.string.autofill_search_hint)
+                },
             )
         val intent =
             ParsAutofillUnlockActivity.autofillIntent(
                 context = this,
-                path = candidate.path,
-                generation = candidate.generation,
+                path = candidate?.path,
+                generation = matches.generation,
                 usernameId = parsed.usernameId,
                 passwordId = parsed.passwordId,
+                target = target,
             )
-        val auth: IntentSender =
+        val auth =
             ParsAutofillUnlockActivity.pendingIntent(
                 context = this,
-                requestCode = 31 * candidate.path.hashCode() + candidate.generation.hashCode(),
+                requestCode = 31 * candidate?.path.hashCode() + matches.generation.hashCode(),
                 intent = intent,
             ).intentSender
-        val builder = Dataset.Builder(presentation)
-            .setId(candidate.path)
-            .setAuthentication(auth)
-        parsed.usernameId?.let { id ->
-            builder.setValue(id, null as AutofillValue?, presentation)
-        }
-        parsed.passwordId?.let { id ->
-            builder.setValue(id, null as AutofillValue?, presentation)
+        val builder = Dataset.Builder(presentation).setAuthentication(auth)
+        if (candidate != null) builder.setId(candidate.path)
+        for (id in listOfNotNull(parsed.usernameId, parsed.passwordId).distinct()) {
+            if (candidate == null) {
+                // Keep search accessible when a username has already been typed.
+                builder.setValue(id, null, Pattern.compile(".*"), presentation)
+            } else {
+                builder.setValue(id, null as AutofillValue?, presentation)
+            }
         }
         return builder.build()
-    }
-
-    private companion object {
-        const val NO_MATCH_REQUEST_CODE = 0x50415253
     }
 }

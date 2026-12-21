@@ -48,7 +48,13 @@ data class ParsAutofillCandidate(
     val matchKind: String,
     val matchValue: String,
     val score: Int,
+)
+
+// Even an empty result must identify the store publication that the picker can search.
+// A null result means unavailable, not "no matches".
+data class ParsAutofillMatches(
     val generation: String,
+    val candidates: List<ParsAutofillCandidate>,
 )
 
 data class ParsAutofillCredential(
@@ -78,13 +84,15 @@ object ParsAutofillNativeBridge {
         appName: String?,
         query: String?,
         limit: Int,
-    ): List<ParsAutofillCandidate> =
+        expectedGeneration: String? = null,
+    ): ParsAutofillMatches? =
         queryCandidatesWith(
             website = website,
             appName = appName,
             query = query,
             limit = limit,
-            stateReader = { ParsAutofillStateStore.read(context) },
+            expectedGeneration = expectedGeneration,
+            stateReader = { ParsAutofillStateStore.read(context, includePassphrase = false) },
             nativeQuery = ParsAutofillNative::queryCandidates,
         )
 
@@ -95,9 +103,12 @@ object ParsAutofillNativeBridge {
         limit: Int,
         stateReader: () -> ParsAutofillState,
         nativeQuery: (String) -> String,
-    ): List<ParsAutofillCandidate> {
+        expectedGeneration: String? = null,
+    ): ParsAutofillMatches? {
         val state = stateReader()
-        if (!ParsAutofillStateStore.canServe(state, File(state.indexPath).isFile)) return emptyList()
+        if (!ParsAutofillStateStore.canServe(state, File(state.indexPath).isFile)) return null
+        val generation = state.generation ?: return null
+        if (expectedGeneration != null && expectedGeneration != generation) return null
         val request =
             JSONObject()
                 .put("indexPath", state.indexPath)
@@ -105,12 +116,12 @@ object ParsAutofillNativeBridge {
                 .put("appName", appName)
                 .put("query", query)
                 .put("limit", limit)
-        val response = JSONObject(nativeQuery(request.toString()))
-        if (!response.isNull("error")) return emptyList()
-        val candidates = response.optJSONArray("candidates") ?: return emptyList()
-        if (!ParsAutofillStateStore.samePublication(state, stateReader())) return emptyList()
-        val generation = state.generation ?: return emptyList()
-        return buildList {
+        val response = runCatching { JSONObject(nativeQuery(request.toString())) }.getOrNull()
+            ?: return null
+        if (!response.isNull("error")) return null
+        val candidates = response.optJSONArray("candidates") ?: return null
+        if (!ParsAutofillStateStore.samePublication(state, stateReader())) return null
+        val entries = buildList {
             for (index in 0 until candidates.length()) {
                 val candidate = candidates.optJSONObject(index) ?: continue
                 add(
@@ -121,11 +132,17 @@ object ParsAutofillNativeBridge {
                         matchKind = candidate.getString("matchKind"),
                         matchValue = candidate.optString("matchValue"),
                         score = candidate.optInt("score"),
-                        generation = generation,
                     ),
                 )
             }
         }
+        return ParsAutofillMatches(generation, entries)
+    }
+
+    fun isCurrent(context: Context, generation: String): Boolean {
+        val state = ParsAutofillStateStore.read(context, includePassphrase = false)
+        return state.generation == generation &&
+            ParsAutofillStateStore.canServe(state, File(state.indexPath).isFile)
     }
 
     fun offersBiometricUnlock(context: Context): Boolean =

@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pars_gui/app/pars_theme.dart';
 import 'package:pars_gui/l10n/app_localizations.dart';
+import 'package:pars_gui/l10n/l10n.dart';
 
 enum GuiTestViewport {
   compactPhone(Size(390, 844), 0),
@@ -39,7 +40,7 @@ Widget buildLocalizedTestApp({
   return MaterialApp(
     debugShowCheckedModeBanner: false,
     locale: locale,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: parsLocalizationDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     theme: ParsTheme.light(),
     darkTheme: ParsTheme.dark(),

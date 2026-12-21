@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pars_gui/models/git_sync.dart';
 import 'package:pars_gui/models/password_entry.dart';
 import 'package:pars_gui/screens/settings/settings_screen.dart';
@@ -8,6 +8,8 @@ import 'package:pars_gui/services/fake_pars_repository.dart';
 import 'package:pars_gui/services/security_repository.dart';
 import 'package:pars_gui/services/store_lifecycle.dart';
 import 'package:pars_gui/widgets/app_notification.dart';
+import 'package:pars_gui/widgets/git_flows.dart';
+import 'package:pars_gui/widgets/pars_dialog.dart';
 
 import 'support/gui_test_harness.dart';
 
@@ -38,6 +40,125 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  for (final github in <bool>[true, false]) {
+    testWidgets('host rejection stops sync at 200% (GitHub: $github)', (
+      tester,
+    ) async {
+      const fingerprint = 'SHA256:0123456789abcdefghijklmnopqrstuvwxyzABCD+/E';
+      final host = github ? 'ssh.github.com' : 'git.example.org';
+      final repository =
+          _SyncRepository()
+            ..rejection = GitSshHostKeyRejectedException((
+              host: host,
+              port: 443,
+              algorithm: 'ecdsa-sha2-nistp256',
+              fingerprint: fingerprint,
+              isGithub: github,
+            ));
+      await configureGuiTestViewport(tester);
+      await tester.pumpWidget(
+        buildLocalizedTestApp(textScale: 2, child: const SizedBox.shrink()),
+      );
+      final outcome = runGitSyncFlow(
+        tester.element(find.byType(Scaffold)),
+        repository,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('SSH blocked'), findsOneWidget);
+      expect(find.text('$host:443'), findsOneWidget);
+      expect(find.text('ecdsa-sha2-nistp256'), findsOneWidget);
+      final key = find.byType(SelectableText);
+      await tester.ensureVisible(key);
+      await tester.pumpAndSettle();
+      final text = tester.widget<SelectableText>(key);
+      expect(text.data, fingerprint);
+      expect(text.maxLines, isNull);
+      expect(key.hitTestable(), findsOneWidget);
+      final dialog = tester.widget<ParsDialog>(find.byType(ParsDialog));
+      expect(dialog.primary.label, 'Close');
+      expect(dialog.secondary?.label, github ? 'GitHub docs' : null);
+      expect(
+        find.textContaining('administrator'),
+        github ? findsNothing : findsOneWidget,
+      );
+      expect(find.byType(TextField), findsNothing);
+      expectNoFlutterOverflow(tester);
+
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(await outcome, isNull);
+      expect(repository.syncCalls, hasLength(1));
+      expect(find.text('Pushed local commits'), findsNothing);
+      expectNoFlutterOverflow(tester);
+    });
+  }
+
+  testWidgets('missing fingerprint retains GitHub verification at 200%', (
+    tester,
+  ) async {
+    await configureGuiTestViewport(tester);
+    await tester.pumpWidget(
+      buildLocalizedTestApp(textScale: 2, child: const SizedBox.shrink()),
+    );
+    final repository =
+        _SyncRepository()
+          ..rejection = const GitSshHostKeyRejectedException((
+            host: 'github.com',
+            port: 22,
+            algorithm: 'ssh-ed25519',
+            fingerprint: '',
+            isGithub: true,
+          ));
+    final outcome = runGitSyncFlow(
+      tester.element(find.byType(Scaffold)),
+      repository,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('github.com:22'), findsOneWidget);
+    expect(
+      find.text('The host key fingerprint is unavailable.'),
+      findsOneWidget,
+    );
+    expect(find.text('GitHub docs'), findsOneWidget);
+    expect(find.byType(SelectableText), findsNothing);
+    expectNoFlutterOverflow(tester);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(await outcome, isNull);
+    expect(repository.syncCalls, hasLength(1));
+  });
+
+  testWidgets('no host details or Git repository still blocks the action', (
+    tester,
+  ) async {
+    await configureGuiTestViewport(tester);
+    await tester.pumpWidget(
+      buildLocalizedTestApp(textScale: 2, child: const SizedBox.shrink()),
+    );
+    var attempts = 0;
+    final result = runGitWithPrompts<bool>(
+      tester.element(find.byType(Scaffold)),
+      null,
+      () async {
+        attempts++;
+        throw const GitSshHostKeyRejectedException();
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('SSH blocked'), findsOneWidget);
+    expect(
+      find.text('The host key fingerprint is unavailable.'),
+      findsOneWidget,
+    );
+    expect(find.text('GitHub docs'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(await result, isNull);
+    expect(attempts, 1);
+    expectNoFlutterOverflow(tester);
+  });
 
   testWidgets('pull-to-refresh commits and syncs when every change commits', (
     tester,
@@ -233,6 +354,7 @@ class _SyncRepository extends FakeParsRepository {
   bool nextBlocked = false;
   GitSyncConflict? nextConflict;
   GitSyncConflict? conflict;
+  GitSshHostKeyRejectedException? rejection;
   bool identityMissing = false;
   GitIdentity? savedIdentity;
   RepoGitStatus? fixedStatus;
@@ -301,6 +423,7 @@ class _SyncRepository extends FakeParsRepository {
     String message = 'Sync password store',
   }) async {
     syncCalls.add(commitPending);
+    if (rejection case final error?) throw error;
     if (identityMissing && commitPending && savedIdentity == null) {
       throw const GitIdentityRequiredException('identity');
     }

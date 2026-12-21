@@ -47,3 +47,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Flutter golden comparison failure images
+/test/failures/*_isolatedDiff.png
+/test/failures/*_maskedDiff.png
+/test/failures/*_masterImage.png
+/test/failures/*_testImage.png

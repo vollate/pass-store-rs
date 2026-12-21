@@ -4,3 +4,7 @@ output-localization-file: app_localizations.dart
 output-class: AppLocalizations
 nullable-getter: false
 format: true
+# Flutter 3.50 still generates an unused list of legacy Material/Cupertino
+# delegates. Only generated files need this until gen-l10n migrates; the app
+# registers the standalone packages in lib/l10n/l10n.dart.
+header: '// ignore_for_file: deprecated_member_use'

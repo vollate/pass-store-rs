@@ -1,14 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/pars_design_tokens.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/operation_localizations.dart';
 import '../../../models/password_entry.dart';
 import '../../../services/git_repository.dart';
+import '../../../services/pass_entry_parser.dart';
 import '../../../services/ui_problem.dart';
 import '../../../services/vault_repository.dart';
 import '../../../widgets/git_flows.dart';
-import '../../../widgets/pars_action_group.dart';
 import '../../../widgets/pars_adaptive_surface.dart';
 
 part 'widgets/manage_operation_typedefs.dart';
@@ -24,46 +24,8 @@ Future<EntryOperationResult?> showFocusedEditEntrySheet({
 }) {
   return showParsAdaptiveSurface<EntryOperationResult>(
     context: context,
-    title: context.l10n.editEntries,
-    builder:
-        (context) => _EditEntrySheet(
-          entry: entry,
-          onReadEntry: repository.readEntry,
-          onSaveRawNotes: (entry, password, fields, notes) async {
-            final localizations = context.l10n;
-            final result = await repository.editEntry(
-              path: entry.path,
-              content: _entryContent(password, fields, notes),
-            );
-            if (!context.mounted) return result;
-            return _commitEntryOperation(
-              context: context,
-              failureMessage: localizations.postMutationCommitFailed(
-                localizedEntryOperationSummary(localizations, result),
-              ),
-              repository: repository,
-              result: result,
-              message: 'Edit password ${entry.path}',
-            );
-          },
-          onReplacePassword: (entry, password) async {
-            final localizations = context.l10n;
-            final result = await repository.replaceEntryPassword(
-              entry: entry,
-              password: password,
-            );
-            if (!context.mounted) return result;
-            return _commitEntryOperation(
-              context: context,
-              failureMessage: localizations.postMutationCommitFailed(
-                localizedEntryOperationSummary(localizations, result),
-              ),
-              repository: repository,
-              result: result,
-              message: 'Replace password ${entry.path}',
-            );
-          },
-        ),
+    title: context.l10n.editEntry,
+    builder: (context) => _EntryForm(repository: repository, entry: entry),
   );
 }
 
@@ -173,28 +135,7 @@ Future<EntryOperationResult?> showSaveExistingEntrySurface({
   return showParsAdaptiveSurface<EntryOperationResult>(
     context: context,
     title: context.l10n.saveExistingPassword,
-    builder:
-        (context) => _SaveExistingEntrySheet(
-          onSubmit: (path, password, notes, overwrite) async {
-            final trimmedPath = path.trim();
-            final localizations = context.l10n;
-            final result = await repository.saveEntry(
-              path: trimmedPath,
-              content: _manualEntryContent(password, notes),
-              overwrite: overwrite,
-            );
-            if (!context.mounted) return result;
-            return _commitEntryOperation(
-              context: context,
-              failureMessage: localizations.postMutationCommitFailed(
-                localizedEntryOperationSummary(localizations, result),
-              ),
-              repository: repository,
-              result: result,
-              message: 'Save password $trimmedPath',
-            );
-          },
-        ),
+    builder: (context) => _EntryForm(repository: repository),
   );
 }
 

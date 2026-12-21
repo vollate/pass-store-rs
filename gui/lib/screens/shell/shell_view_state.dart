@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 class VaultDestinationState extends ChangeNotifier {
   VaultDestinationState({String query = '', String? directoryPath})

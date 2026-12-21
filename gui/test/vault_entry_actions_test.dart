@@ -1,14 +1,63 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pars_gui/models/password_entry.dart';
 import 'package:pars_gui/screens/vault/entry_detail_sheet.dart';
+import 'package:pars_gui/screens/vault/operations/vault_operations.dart';
 import 'package:pars_gui/screens/vault/vault_screen.dart';
 import 'package:pars_gui/services/fake_pars_repository.dart';
 import 'package:pars_gui/widgets/app_notification.dart';
 
+import 'support/gui_test_harness.dart';
+
 void main() {
   setUp(AppNotification.dismiss);
   tearDown(AppNotification.dismiss);
+
+  for (final create in [true, false]) {
+    testWidgets('entry form supports 200% text scale (create: $create)', (
+      tester,
+    ) async {
+      await configureGuiTestViewport(
+        tester,
+        viewport: GuiTestViewport.keyboardPhone,
+      );
+      final repository = _RecordingManageRepository();
+      await tester.pumpWidget(
+        buildLocalizedTestApp(
+          locale: const Locale('zh'),
+          textScale: 2,
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed:
+                      () =>
+                          create
+                              ? showSaveExistingEntrySurface(
+                                context: context,
+                                repository: repository,
+                              )
+                              : showFocusedEditEntrySheet(
+                                context: context,
+                                entry: repository.entries.single,
+                                repository: repository,
+                              ),
+                  child: const Text('Open'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expectNoFlutterOverflow(tester);
+      final add = find.text('添加字段');
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.byType(MenuItemButton), findsWidgets);
+      expectNoFlutterOverflow(tester);
+    });
+  }
 
   testWidgets('entry detail action callbacks are disabled when absent', (
     tester,
@@ -81,7 +130,7 @@ void main() {
     await _pumpVault(tester, repository);
 
     for (final action in <(String, String)>[
-      ('Edit', 'Edit entries'),
+      ('Edit', 'Edit entry'),
       ('Regenerate', 'Regenerate'),
       ('Delete', 'Delete entry'),
     ]) {
@@ -115,20 +164,77 @@ void main() {
     await _pumpVault(tester, repository);
     await _openFocusedAction(tester, 'Edit');
 
-    await tester.enterText(_textFormField('Raw notes'), 'updated note');
-    await tester.tap(find.widgetWithText(FilledButton, 'Save edited entry'));
+    await tester.enterText(_textFormField('Username'), 'bob');
+    await tester.enterText(_textFormField('URL'), 'https://example.org:8080');
+    await tester.enterText(
+      _textFormField('Notes'),
+      'updated note\ncustom: keep',
+    );
+    await _saveEdit(tester);
     await tester.pumpAndSettle();
 
     expect(repository.editAttempts, 1);
     expect(repository.lastEditedPath, _RecordingManageRepository.entryPath);
     expect(
       repository.entries.single.encryptedContent,
-      contains('updated note'),
+      'original-password\nusername: bob\nurl: https://example.org:8080\nupdated note\ncustom: keep',
     );
     expect(
       find.textContaining('Edited ${_RecordingManageRepository.entryPath}'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('adding duplicate fields and removing a row keeps other edits', (
+    tester,
+  ) async {
+    final repository = _RecordingManageRepository();
+    await _pumpVault(tester, repository);
+    await _openFocusedAction(tester, 'Edit');
+    await tester.enterText(_textFormField('Password'), 'changed');
+    await tester.enterText(_textFormField('URL'), 'https://first.example');
+    await tester.tap(find.byTooltip('Remove Username'));
+    await tester.pumpAndSettle();
+
+    for (final name in ['Login', 'URL']) {
+      await tester.tap(find.text('Add field'));
+      await tester.pumpAndSettle();
+      final option = find.widgetWithText(MenuItemButton, name);
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(_textFormField('Login'), 'new-login');
+    await tester.enterText(
+      find.byType(TextFormField).at(3),
+      'https://second.example',
+    );
+    await _saveEdit(tester);
+    await tester.pumpAndSettle();
+    expect(
+      repository.entries.single.encryptedContent,
+      'changed\nurl: https://first.example\nlogin: new-login\nurl: https://second.example\noriginal note',
+    );
+  });
+
+  testWidgets('failed read cannot overwrite an entry with a blank form', (
+    tester,
+  ) async {
+    final repository = _RecordingManageRepository();
+    await _pumpVault(tester, repository);
+    await _openEntry(tester);
+    repository.failRead = true;
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Save'), findsNothing);
+    repository.failRead = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('alice'), findsOneWidget);
+    expect(repository.editAttempts, 0);
   });
 
   testWidgets(
@@ -209,19 +315,16 @@ void main() {
     await _pumpVault(tester, repository);
     await _openFocusedAction(tester, 'Edit');
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Save edited entry'));
+    await _saveEdit(tester);
     await tester.pumpAndSettle();
 
     expect(repository.editAttempts, 1);
-    expect(find.text('Edit entries'), findsOneWidget);
+    expect(find.text('Edit entry'), findsOneWidget);
     expect(
       find.text('Operation failed. Try again or open Details.'),
       findsOneWidget,
     );
-    expect(
-      find.widgetWithText(FilledButton, 'Save edited entry'),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(FilledButton, 'Save'), findsOneWidget);
   });
 
   testWidgets(
@@ -235,12 +338,12 @@ void main() {
       await _openFocusedAction(tester, 'Edit');
 
       expect(find.byType(CheckboxListTile), findsNothing);
-      await tester.tap(find.widgetWithText(FilledButton, 'Save edited entry'));
+      await _saveEdit(tester);
       await tester.pumpAndSettle();
 
       expect(repository.editAttempts, 1);
       expect(repository.commitAttempts, 1);
-      expect(find.text('Edit entries'), findsOneWidget);
+      expect(find.text('Edit entry'), findsOneWidget);
       expect(find.textContaining('optional Git commit failed'), findsOneWidget);
       expect(find.textContaining('was not rolled back'), findsOneWidget);
       expect(
@@ -285,6 +388,14 @@ Future<void> _openFocusedAction(WidgetTester tester, String action) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _saveEdit(WidgetTester tester) async {
+  final save = find.widgetWithText(FilledButton, 'Save');
+  await tester.ensureVisible(save);
+  await tester.pumpAndSettle();
+  expectNoFlutterOverflow(tester);
+  await tester.tap(save);
+}
+
 Finder _textFormField(String label) {
   return find
       .ancestor(of: find.text(label), matching: find.byType(TextFormField))
@@ -317,6 +428,14 @@ class _RecordingManageRepository extends FakeParsRepository {
   String? lastDeletedPath;
   bool? lastDeleteRecursive;
   bool failEdits = false;
+  bool failRead = false;
+
+  @override
+  Future<SecretContent> readEntry(PasswordEntry entry) {
+    if (failRead) throw StateError('read failed');
+    return super.readEntry(entry);
+  }
+
   bool failCommits = false;
   bool autoCommit = false;
 
